@@ -51,13 +51,16 @@ export class World{
     const key=pk(x,y,z), nb=blocks[id], ob=blocks[old]; if(ob.ticks&&old!==id) this.active.delete(key); if(nb.ticks) this.active.set(key,id);
     if(old!==id){ if(this.te.has(key)&&!(ob.te&&nb.te&&ob.key===nb.key)) { this.te.delete(key); } if(ob.machine||nb.machine||ob.cable||nb.cable||ob.use||nb.use||nb.gen||ob.gen) this.powerDirty=true; }
     if(OPAQUE[old]!==OPAQUE[id]||old===MICRO||id===MICRO||this.opac(old,om)!==this.opac(id,meta)||this.emission(old,om,oa)!==this.emission(id,meta,micro)) this.relight(x,y,z); else this.dirtyAt(x,y,z);
+    this.hooks.changed?.(x,y,z,id,meta,micro,quiet); if(this.remote) return true;
     if(!quiet){ this.notify(x,y,z); if(this.logic&&(EMITS.test(nb.key)||EMITS.test(ob.key))) this.logic.ring(x,y,z); } return true; }
+  // Apply a change that came from another player: no local simulation, and it works for chunks not loaded yet.
+  receive(x,y,z,id,meta,micro){ if(this.loaded(x,z)){ const h=this.hooks.changed; this.hooks.changed=null; this.set(x,y,z,id,meta,micro,true); this.hooks.changed=h; } else { const k=ck(x>>4,z>>4); let e=this.edits.get(k); if(!e) this.edits.set(k,e=new Map()); e.set((x&15)+(z&15)*16+y*256,[id,meta,micro]); } }
   setMicro(x,y,z,a){ const n=normalise(a), m=this.id(x,y,z)===MICRO?this.meta(x,y,z)&1:this.water(x,y,z)?1:0; if(n.id===0) return this.set(x,y,z,m?ID.water:0); return this.set(x,y,z,n.id,n.micro?m:0,n.micro); }
   cellVoxels(x,y,z){ const id=this.id(x,y,z); if(id===MICRO) return this.micro(x,y,z); if(isMat(id)) return new Uint8Array(512).fill(id); return null; }
   voxel(X,Y,Z){ const x=X>>3,y=Y>>3,z=Z>>3,id=this.id(x,y,z); if(id===MICRO) return this.micro(x,y,z)[mi(X&7,Y&7,Z&7)]; return isMat(id)?id:id>255&&blocks[id].solid?id:0; }
-  notify(x,y,z){ this.queue.push(x,y,z,-1); for(let d=0;d<6;d++) this.queue.push(x+DIRS[d][0],y+DIRS[d][1],z+DIRS[d][2],OPP[d]); if(!this.busy) this.flush(); }
+  notify(x,y,z){ if(this.remote) return; this.queue.push(x,y,z,-1); for(let d=0;d<6;d++) this.queue.push(x+DIRS[d][0],y+DIRS[d][1],z+DIRS[d][2],OPP[d]); if(!this.busy) this.flush(); }
   flush(){ this.busy=true; let n=0; while(this.queue.length&&n++<20000){ const [x,y,z,f]=this.queue.splice(0,4); this.update(x,y,z,f); } if(n>=20000) this.queue.length=0; this.busy=false; }
-  schedule(x,y,z,delay,force){ const k=pk(x,y,z); if(this.schedKeys.has(k)&&!force) return; this.schedKeys.add(k); const t=this.tick+Math.max(1,delay); let l=this.sched.get(t); if(!l) this.sched.set(t,l=[]); l.push([x,y,z]); }
+  schedule(x,y,z,delay,force){ if(this.remote){ this.hooks.op?.(['t',x,y,z,delay]); return; } const k=pk(x,y,z); if(this.schedKeys.has(k)&&!force) return; this.schedKeys.add(k); const t=this.tick+Math.max(1,delay); let l=this.sched.get(t); if(!l) this.sched.set(t,l=[]); l.push([x,y,z]); }
   canStand(x,y,z,d=D){ const id=this.id(x+DIRS[d][0],y+DIRS[d][1],z+DIRS[d][2]); if(id===MICRO) return true; const b=blocks[id]; return b.solid&&(b.render==='cube'||b.render==='state'||d===D||b.opaque); }
   update(x,y,z,from){ const id=this.id(x,y,z); if(!id) return; const b=blocks[id], m=this.meta(x,y,z);
     if(b.fluid){ this.schedule(x,y,z,b.fluid==='water'?5:15); return; }
@@ -68,7 +71,7 @@ export class World{
     if(b.bed){ const f=m&3,d=DIRS[(m&8)?f:(f+2)%4]; }
     this.logic?.neighbour(x,y,z,id,m,from); }
   dropsOf(id){ const b=blocks[id]; if(b.drop===null) return []; if(b.chance&&this.rand()>b.chance) return []; return [[b.drop||b.item||b.key,b.dropN||1]]; }
-  breakBlock(x,y,z,drop=true){ const id=this.id(x,y,z),b=blocks[id],m=this.meta(x,y,z); if(!id||b.fluid) return; const te=this.te.get(pk(x,y,z)); if(te?.slots) for(const s of te.slots) if(s) this.hooks.drop(x+.5,y+.5,z+.5,s);
+  breakBlock(x,y,z,drop=true){ const id=this.id(x,y,z),b=blocks[id],m=this.meta(x,y,z); if(!id||b.fluid) return; if(this.remote){ this.hooks.op?.(['b',x,y,z,id,drop?1:0]); this.receive(x,y,z,0,0,null); return; } const te=this.te.get(pk(x,y,z)); if(te?.slots) for(const s of te.slots) if(s) this.hooks.drop(x+.5,y+.5,z+.5,s);
     if(b.key==='piston_head'){ const f=m&7,d=DIRS[f]; const bx=x-d[0],by=y-d[1],bz=z-d[2]; if(/piston$/.test(blocks[this.id(bx,by,bz)].key)) { this.set(x,y,z,0,0,null,true); this.breakBlock(bx,by,bz,drop); return; } }
     this.set(x,y,z,this.waterNear(x,y,z)&&!b.solid?0:0); if(/piston$/.test(b.key)&&(m&8)){ const d=DIRS[m&7]; if(this.id(x+d[0],y+d[1],z+d[2])===ID.piston_head) this.set(x+d[0],y+d[1],z+d[2],0); }
     if(b.bed) for(let d=0;d<4;d++){ const X=x+DIRS[d][0],Z=z+DIRS[d][2]; if(this.id(X,y,Z)===id&&(this.meta(X,y,Z)&3)===(m&3)&&(this.meta(X,y,Z)&8)!==(m&8)) {this.set(X,y,Z,0);break;} }
@@ -82,8 +85,9 @@ export class World{
     const flowInto=(X,Y,Z,lv)=>{ if(!this.loaded(X,Z)||Y<0) return false; const t=this.id(X,Y,Z),b=blocks[t]; if(t===me){ const v=this.meta(X,Y,Z); if(v!==0&&(lv===8?v!==8:v!==8&&v>lv)) this.set(X,Y,Z,me,lv); return true; } if(b.fluid){ if(kind==='water') this.schedule(X,Y,Z,1); return false; } if(t===0||(!b.solid&&t!==MICRO&&!b.rail)){ if(t) this.breakBlock(X,Y,Z); this.set(X,Y,Z,me,lv); return true; } return false; };
     if(flowInto(x,y-1,z,8)&&m!==0) return; const lv=(m===8?0:m)+step; if(lv<8) for(let d=0;d<4;d++) flowInto(x+DIRS[d][0],y,z+DIRS[d][2],lv); }
   // ---- main tick, 20 per second
-  step(px=0,pz=0){ this.tick++; this.time=(this.time+1)%24000; const l=this.sched.get(this.tick); if(l){ this.sched.delete(this.tick); for(const [x,y,z] of l) this.schedKeys.delete(pk(x,y,z)); for(const [x,y,z] of l){ if(!this.loaded(x,z)) continue; const id=this.id(x,y,z),m=this.meta(x,y,z),b=blocks[id]; if(b.fluid) this.fluidTick(x,y,z,id,m); else if(b.falls) this.fall(x,y,z,id,m); else this.logic?.scheduled(x,y,z,id,m); } }
-    this.logic?.tick(); const pcx=px>>4,pcz=pz>>4; for(let a=-4;a<=4;a++)for(let b=-4;b<=4;b++){ const c=this.chunks.get(ck(pcx+a,pcz+b)); if(!c) continue; for(let i=0;i<10;i++){ const j=Math.random()*c.B.length|0; if(c.B[j]) this.random((c.cx<<4)+(j&15),j>>8,(c.cz<<4)+(j>>4&15),c.B[j],c.M[j]); } } }
+  step(px=0,pz=0,more=[]){ this.tick++; this.time=(this.time+1)%24000; if(this.remote) return; const l=this.sched.get(this.tick); if(l){ this.sched.delete(this.tick); for(const [x,y,z] of l) this.schedKeys.delete(pk(x,y,z)); for(const [x,y,z] of l){ if(!this.loaded(x,z)) continue; const id=this.id(x,y,z),m=this.meta(x,y,z),b=blocks[id]; if(b.fluid) this.fluidTick(x,y,z,id,m); else if(b.falls) this.fall(x,y,z,id,m); else this.logic?.scheduled(x,y,z,id,m); } }
+    this.logic?.tick(); for(const [X,Z] of [[px,pz],...more]) this.randomAround(X>>4,Z>>4); }
+  randomAround(pcx,pcz){ for(let a=-4;a<=4;a++)for(let b=-4;b<=4;b++){ const c=this.chunks.get(ck(pcx+a,pcz+b)); if(!c) continue; for(let i=0;i<10;i++){ const j=Math.random()*c.B.length|0; if(c.B[j]) this.random((c.cx<<4)+(j&15),j>>8,(c.cz<<4)+(j>>4&15),c.B[j],c.M[j]); } } }
   fall(x,y,z,id,m){ let Y=y; while(Y>0){ const t=this.id(x,Y-1,z); if(t===0||blocks[t].fluid||blocks[t].replace) Y--; else break; } if(Y===y) return; this.set(x,y,z,0); this.set(x,Y,z,id,m); this.hooks.sound('place',x,Y,z); }
   random(x,y,z,id,m){ const b=blocks[id]; if(b.crop){ if((m&3)<3&&Math.random()<(this.meta(x,y-1,z)&1||b.crop==='underwart'?.5:.2)) this.set(x,y,z,id,m+1); }
     else if(b.sapling&&Math.random()<.35) this.growTree(x,y,z,b.sapling);

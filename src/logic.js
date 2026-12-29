@@ -4,11 +4,13 @@ import {pk} from './world.js';
 import {items,MACHINES,FUELS,PRINTS,LOOT} from './items.js';
 const {dust_wire:WIRE,dust_torch:TORCH,repeater:REP,comparator:COMP,dust_block:DBLOCK,observer:OBS,lever:LEVER}=ID;
 export const NOCON=new Set([DBLOCK,ID.piston,ID.sticky_piston,ID.piston_head,OBS,ID.glowstone,ID.tnt,ID.sea_lantern]);
+const w_remote=l=>l.w.remote;
 const conductor=id=>OPAQUE[id]&&!NOCON.has(id);
 export const newTE=id=>{ const b=blocks[id],t={type:b.key}; if(b.te) t.slots=Array(b.te).fill(null); if(b.machine) t.prog=0; if(b.battery) t.charge=0; return t; };
 export class Logic{
   constructor(w){ this.w=w; w.logic=this; this.nets=[]; this.anyDust=0; }
   te(x,y,z){ const k=pk(x,y,z); let t=this.w.te.get(k); const id=this.w.id(x,y,z),b=blocks[id]; if(!t&&(b.te||b.machine||b.battery)){ t=newTE(id); this.w.te.set(k,t); }
+    if(w_remote(this)&&t?.loot) delete t.loot;
     if(t?.loot){ const l=LOOT[t.loot]; t.slots=Array(27).fill(null); for(const [k2,n,p] of l) if(this.w.rand()<p) t.slots[this.w.rand()*27|0]={k:k2,n:1+(this.w.rand()*n|0)}; delete t.loot; } if(t&&b.te&&!t.slots) t.slots=Array(b.te).fill(null); return t; }
   // weak power a cell gives its neighbour in direction d
   emit(x,y,z,d){ const w=this.w,id=w.id(x,y,z); if(id<256&&id!==DBLOCK) return 0; const m=w.meta(x,y,z);
@@ -107,7 +109,7 @@ export class Logic{
   wants(p){ const b=blocks[this.w.id(...p)]; if(b.key==='electric_lamp') return true; const t=this.te(...p); if(!t) return false; if(b.key==='printer') return !!t.job; return !!this.ready(b.key,t); }
   ready(key,t){ const M=MACHINES[key]; if(!M) return null; for(const r of M.recipes){ if(!r.in.every(([k,n],i)=>t.slots[M.ins[i]]?.k===k&&t.slots[M.ins[i]].n>=n)) continue; if(r.out.every(([k,n],i)=>{const o=t.slots[M.outs[i]]; return !o||(o.k===k&&o.n+n<=64);})) return r; } return null; }
   run(key,t,rate){ const M=MACHINES[key],r=this.ready(key,t); if(!r){ t.prog=0; return false; } t.prog+=rate/20/M.time; if(t.prog>=1){ t.prog=0; r.in.forEach(([,n],i)=>{const s=t.slots[M.ins[i]]; if((s.n-=n)<=0) t.slots[M.ins[i]]=null;}); r.out.forEach(([k,n],i)=>{const o=t.slots[M.outs[i]]; if(o) o.n+=n; else t.slots[M.outs[i]]={k,n};}); this.made?.(r.out[0][0]); } return true; }
-  startPrint(p,entry){ const t=this.te(...p); if(t.job||(t.slots[0]?.n||0)<entry.f) return false; if((t.slots[0].n-=entry.f)<=0) t.slots[0]=null; t.job={k:entry.k,n:entry.n,t:entry.t}; t.prog=0; return true; }
+  startPrint(p,entry){ const t=this.te(...p); if(this.w.remote){ if(t.job||(t.slots[0]?.n||0)<entry.f) return false; this.w.hooks.print(p,entry); return true; } if(t.job||(t.slots[0]?.n||0)<entry.f) return false; if((t.slots[0].n-=entry.f)<=0) t.slots[0]=null; t.job={k:entry.k,n:entry.n,t:entry.t}; t.prog=0; return true; }
   grid(){ const w=this.w; if(w.powerDirty&&w.tick%5===0) this.buildNets();
     for(const net of this.nets){ net.use=net.use.filter(p=>w.id(...p)&&blocks[w.id(...p)].use); let dem=0; const act=[]; for(const p of net.use){ const on=this.wants(p); if(on){ dem+=blocks[w.id(...p)].use; act.push(p); } else { const t=w.te.get(pk(...p)); if(t) t.rate=0; this.setOn(p,false); } }
       const room=net.bat.reduce((a,p)=>a+blocks[ID.battery].battery-(this.te(...p)?.charge||0),0); let sup=0; for(const p of net.gen) if(blocks[w.id(...p)].gen!==undefined) sup+=this.output(p,dem>0||room>1); net.sup=sup; net.dem=dem; let have=sup; if(have<dem) for(const p of net.bat){ const t=this.te(...p); if(!t) continue; const u=Math.min(t.charge,(dem-have)); t.charge-=u; have+=u; } else { let ex=have-dem; for(const p of net.bat){ const t=this.te(...p); if(!t) continue; const u=Math.min(ex,blocks[ID.battery].battery-t.charge); t.charge+=u; ex-=u; } }

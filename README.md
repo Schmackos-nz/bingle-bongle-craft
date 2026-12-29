@@ -7,6 +7,8 @@ A voxel survival and building game that runs in the browser. Play it at https://
 - **Rock to 3D printer.** Oil shale → refinery → fuel + sludge → plastic pellets → filament → printed tools, weapons, furniture and a car. Fuel runs the generator and the car. Dust reactors come later.
 - **Doom Goats.** They chant. Run.
 
+- **Friends.** Pause and choose Invite friends for a link. Up to 7 people join from their browsers.
+
 Press H in the game for the handbook and controls.
 
 ## Working on it
@@ -18,4 +20,4 @@ npm test         # signals, machines, world and survival progression, no browser
 npm run smoke    # drives the built page in headless Chrome, muted; screenshots go to shots/
 ```
 
-`src/blocks.js` holds every block. Ids 1 to 254 are materials that take any shape; 256 and up are models. `src/logic.js` holds dust signals and electricity. Pages serves `index.html` from `main`, so rebuild before pushing.
+`src/blocks.js` holds every block. Ids 1 to 254 are materials that take any shape; 256 and up are models. `src/logic.js` holds dust signals and electricity. `src/net.js` is multiplayer: the host's browser runs the world and friends connect to it over WebRTC (PeerJS's free service introduces them). Pages serves `index.html` from `main`, so rebuild before pushing.
