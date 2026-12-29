@@ -38,7 +38,7 @@ export class Gen{
         if(y>=base){ if(!id) continue; mic.set(idx(x,y,z),this.surface(q,y,id)); B[idx(x,y,z)]=MICRO; if(y<SEA) M[idx(x,y,z)]=1; } else B[idx(x,y,z)]=id; }
       for(let y=base;y<SEA;y++) if(!B[idx(x,y,z)]&&!this.flat){ const i=idx(x,y,z); B[i]=(y===SEA-1&&(bio==='cold_beach'))?ID.ice:ID.water; }
     }
-    if(!this.flat) this.ores(B,rnd);
+    if(!this.flat){ this.ores(B,rnd); const r=rng(hash(cx,31,cz,s)*4294967295); vein(B,r,ID.copper_ore,10,9,30,92,ID.stone); vein(B,r,ID.sulphur_ore,7,8,24,62,ID.stone); }
     // trees from this and neighbouring cells, so canopies cross chunk edges
     for(let gz=Math.floor((oz-5)/6);gz<=Math.floor((oz+20)/6);gz++)for(let gx=Math.floor((ox-5)/6);gx<=Math.floor((ox+20)/6);gx++){ const t=this.treeAt(gx,gz); if(!t) continue;
       for(const [dx,dy,dz,id,ar] of t.t){ const x=t.x+dx-ox,y=t.y+dy,z=t.z+dz-oz; if(x<0||z<0||x>15||z>15||y>=CH) continue; const i=idx(x,y,z),cur=B[i];
@@ -58,7 +58,7 @@ export class Gen{
     return {B,M,mic,te,mobs,biome:bio}; }
   surface(q,y,id){ let k=id+':', any=false; for(const h of q){ const v=clamp((h-y)*4,0,4); k+=v; if(v) any=true; } let a=this.surf.get(k); if(a) return a; a=new Uint8Array(512);
     for(let z=0;z<8;z++)for(let x=0;x<8;x++){ const n=clamp((q[(x>>1)+(z>>1)*4]-y)*8,0,8); for(let yy=0;yy<n;yy++) a[mi(x,yy,z)]=id; } if(this.surf.size>20000) this.surf.clear(); this.surf.set(k,a); return a; }
-  ores(B,r){ const blob=(id,n,size,lo,hi,host)=>{ for(let k=0;k<n;k++){ let x=r()*16|0,z=r()*16|0,y=lo+r()*(hi-lo)|0; for(let i=0;i<size;i++){ const j=idx(clamp(x,0,15),clamp(y,1,CH-1),clamp(z,0,15)); if(B[j]===host) B[j]=id; const q=r()*6|0; if(q<2)x+=q*2-1; else if(q<4)z+=q*2-5; else y+=q*2-9; } } };
+  ores(B,r){ const blob=(...a)=>vein(B,r,...a);
     const st=ID.stone,un=ID.underrock; blob(ID.granite,2,60,30,90,st); blob(ID.diorite,2,60,30,90,st); blob(ID.andesite,2,60,30,90,st); blob(ID.gravel,2,40,28,80,st);
     blob(ID.oil_shale,9,16,28,90,st); blob(ID.coal_ore,14,12,28,110,st); blob(ID.iron_ore,13,7,26,75,st); blob(ID.salt_ore,6,9,30,80,st); blob(ID.lapis_ore,2,6,25,50,st); blob(ID.gold_ore,3,7,24,46,st); blob(ID.dust_ore,7,7,24,42,st); blob(ID.diamond_ore,1.6,6,24,36,st); blob(ID.emerald_ore,1,2,24,50,st);
     blob(ID.quartz_ore,10,10,4,22,un); blob(ID.magma,3,14,5,14,un); blob(ID.moaning_sand,3,26,5,18,un); blob(ID.gold_ore,1,4,5,20,un);
@@ -82,6 +82,8 @@ export class Gen{
     else if(roll>.90){ // buried dungeon
       const y0=30+(roll*1e4|0)%22; for(let z=4;z<12;z++)for(let x=4;x<12;x++)for(let y=y0;y<y0+5;y++){ const e=x===4||x===11||z===4||z===11||y===y0||y===y0+4; set(x,y,z,e?(r()<.5?ID.mossy_cobblestone:ID.cobblestone):0); } set(7,y0+1,7,ID.spawner,0); te.push([7,y0+1,7,{type:'spawner',mob:['mulcher','rattlebow','stoolspider'][r()*3|0]}]); set(5,y0+1,5,ID.chest,2); te.push([5,y0+1,5,{type:'chest',loot:'dungeon'}]); } }
 }
+// Newer ores draw from their own random stream, so the rest of an old world stays exactly as it was.
+function vein(B,r,id,n,size,lo,hi,host){ for(let k=0;k<n;k++){ let x=r()*16|0,z=r()*16|0,y=lo+r()*(hi-lo)|0; for(let i=0;i<size;i++){ const j=idx(clamp(x,0,15),clamp(y,1,CH-1),clamp(z,0,15)); if(B[j]===host) B[j]=id; const q=r()*6|0; if(q<2)x+=q*2-1; else if(q<4)z+=q*2-5; else y+=q*2-9; } } }
 export const mesa=y=>ID[['terracotta','orange_terracotta','yellow_terracotta','terracotta','brown_terracotta','red_terracotta','white_terracotta','orange_terracotta','terracotta','light_gray_terracotta'][(y*7+(y>>2))%10]];
 // Trees are sculpted at quarter-metre resolution: round trunks and blobby canopies.
 export function makeTree(w,v){ const log=ID[w+'_log'],leaf=ID[w+'_leaves'], r=rng(v*991+w.length*77+3), H={oak:4,birch:5,spruce:7,jungle:9,acacia:5,dark_oak:5}[w]+v, blobs=[];

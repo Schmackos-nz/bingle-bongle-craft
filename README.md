@@ -7,6 +7,7 @@ A voxel survival and building game that runs in the browser. Play it at https://
 - **Rock to 3D printer.** Oil shale → refinery → fuel + sludge → plastic pellets → filament → printed tools, weapons, furniture and a car. Fuel runs the generator and the car. Dust reactors come later.
 - **Doom Goats.** They chant. Run.
 
+- **Guns.** Rare in chests, or made at a table or on the 3D printer. Ammo is charcoal, sulphur and copper.
 - **Friends.** Pause and choose Invite friends for a link. Up to 7 people join from their browsers.
 
 Press H in the game for the handbook and controls.

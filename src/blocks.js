@@ -89,6 +89,8 @@ for(const c in COLORS) M(c+'_glass',`stained:${COLORS[c]}`,{name:cap(c)+' Staine
 for(const c in COLORS) M(c+'_plastic',`plastic:${COLORS[c]}`,{hard:1,...pick,tab:'industry'});
 M('asphalt','noise:#2b2b2e:18',{hard:2,...pick,tab:'industry',fast:1.25});
 M('reinforced_plate','panel:#5d6670',{hard:12,tool:'pick',lvl:3,blast:200,tab:'industry'});
+// ---- added later: always append, saved worlds store these ids
+ore('copper','#d9713c',2); ore('sulphur','#e8dc3a',1,'sulphur',3); M('copper_block','panel:#c9693a',{name:'Block of Copper',hard:4,tool:'pick',lvl:2});
 if(nextMat>255) throw Error('too many materials '+nextMat);
 
 // ======== model blocks ========
