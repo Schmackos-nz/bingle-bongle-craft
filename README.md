@@ -1,0 +1,21 @@
+# Bingle Bongle Craft
+
+A voxel survival and building game that runs in the browser. Play it at https://schmackos-nz.github.io/bingle-bongle-craft/ or open `index.html`.
+
+- **Any shape, not just cubes.** Every metre is 8×8×8 voxels. Place any material as 30+ shapes from ⅛ m to 5 m, sculpt your own, and fill the leftover gaps flush with another material.
+- **Magical Dust.** Torches, repeaters, comparators, observers, pistons, hoppers, rails and the rest.
+- **Rock to 3D printer.** Oil shale → refinery → fuel + sludge → plastic pellets → filament → printed tools, weapons, furniture and a car. Fuel runs the generator and the car. Dust reactors come later.
+- **Doom Goats.** They chant. Run.
+
+Press H in the game for the handbook and controls.
+
+## Working on it
+
+```
+npm install
+npm run build    # bundles src/ into index.html
+npm test         # signals, machines, world and survival progression, no browser
+npm run smoke    # drives the built page in headless Chrome, muted; screenshots go to shots/
+```
+
+`src/blocks.js` holds every block. Ids 1 to 254 are materials that take any shape; 256 and up are models. `src/logic.js` holds dust signals and electricity. Pages serves `index.html` from `main`, so rebuild before pushing.
