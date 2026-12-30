@@ -44,8 +44,8 @@ export class World{
       for(let h=0;h<rem.length;h+=4){ const a=rem[h],b=rem[h+1],e=rem[h+2],l=rem[h+3]; for(let d=0;d<6;d++){ const X=a+DIRS[d][0],Y=b+DIRS[d][1],Z=e+DIRS[d][2]; if(Y<0||Y>=CH) continue; const n=this.chunkAt(X,Z); if(!n) continue; const j=(X&15)+(Z&15)*16+Y*256, v=(n.L[j]>>sh)&15; if(!v) continue; if(v<l||(!ch&&d===D&&l===15&&v===15)){ n.L[j]&=keep; this.dirtyAt(X,Y,Z,n); rem.push(X,Y,Z,v); const em=ch?this.emission(n.B[j],n.M[j],n.mic.get(j)):0; if(em){ n.L[j]|=em; add.push(X,Y,Z); } } else add.push(X,Y,Z); } }
       const id=c.B[i]; if(ch){ const e=this.emission(id,c.M[i],c.mic.get(i)); if(e){ c.L[i]|=e; add.push(x,y,z); } } else if(y===CH-1&&!OPAQUE[id]){ c.L[i]|=240; add.push(x,y,z); }
       for(const [a,b,e] of DIRS) if(y+b<CH&&y+b>=0) add.push(x+a,y+b,z+e); this.flood(add,ch); } this.dirtyAt(x,y,z); }
-  dirtyAt(x,y,z,c=this.chunkAt(x,z)){ if(!c) return; const s=y>>4; let m=1<<s; if((y&15)===0&&s) m|=1<<(s-1); if((y&15)===15&&s<7) m|=2<<s; c.dirty|=m; const X=x&15,Z=z&15; if(X>0&&X<15&&Z>0&&Z<15) return;
-    for(let a=-1;a<2;a++)for(let b=-1;b<2;b++) if((a||b)&&(a===0||a<0&&X===0||a>0&&X===15)&&(b===0||b<0&&Z===0||b>0&&Z===15)){ const n=this.chunks.get(ck(c.cx+a,c.cz+b)); if(n) n.dirty|=m; } }
+  dirtyAt(x,y,z,c=this.chunkAt(x,z)){ if(!c) return; const s=y>>4; const e=this.reach||0; let m=1<<s; if((y&15)<=e&&s) m|=1<<(s-1); if((y&15)>=15-e&&s<7) m|=2<<s; c.dirty|=m; const X=x&15,Z=z&15; if(X>e&&X<15-e&&Z>e&&Z<15-e) return;
+    for(let a=-1;a<2;a++)for(let b=-1;b<2;b++) if((a||b)&&(a===0||a<0&&X<=e||a>0&&X>=15-e)&&(b===0||b<0&&Z<=e||b>0&&Z>=15-e)){ const n=this.chunks.get(ck(c.cx+a,c.cz+b)); if(n) n.dirty|=m; } }
   // ---- editing
   set(x,y,z,id,meta=0,micro=null,quiet=false){ if(y<0||y>=CH) return false; const c=this.chunkAt(x,z); if(!c) return false; const i=(x&15)+(z&15)*16+y*256, old=c.B[i], om=c.M[i], oa=c.mic.get(i); if(old===id&&om===meta&&oa===(micro||undefined)) return false;
     c.B[i]=id; c.M[i]=meta; if(micro) c.mic.set(i,micro); else c.mic.delete(i);
