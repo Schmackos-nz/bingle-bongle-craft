@@ -9,6 +9,7 @@ A voxel survival and building game that runs in the browser. Play it at https://
 
 - **Guns.** Rare in chests, or made at a table or on the 3D printer. Ammo is charcoal, sulphur and copper.
 - **Smoothing.** The Smoothing bar in the pause menu goes from 0 (bricks) through 100 (rounded) to 200 (rounder still). Building still works in blocks.
+- **EMP.** Planes pass over every few minutes. Look at one and use an EMP (crafted, or found in chests) to bring it down.
 - **Plane crashes.** Rarely, and never twice within 30 game days, a plane full of bonglers comes down nearby. Bags, seats, engines and hull can be salvaged.
 - **Friends.** Pause and choose Invite friends for a link. Up to 7 people join from their browsers.
 
