@@ -2,6 +2,7 @@
 import {TILES} from './blocks.js';
 import {hash} from './noise.js';
 import * as THREE from 'three';
+import {bake,families,waves} from './detail.js';
 const S=16, hex=c=>[1,3,5].map(i=>parseInt(c.substr(i,2),16)), cl=v=>v<0?0:v>255?255:v;
 export function paint(spec){ const [k,...a]=spec.split(':'), px=new Uint8ClampedArray(S*S*4); let seed=0; for(const c of spec) seed=seed*31+c.charCodeAt(0)|0;
   const r=(x,y,s=0)=>hash(x,y,s,seed), set=(x,y,c,d=0,al=255)=>{ if(x<0||y<0||x>15||y>15) return; const i=(x+y*S)*4; px[i]=cl(c[0]+d);px[i+1]=cl(c[1]+d);px[i+2]=cl(c[2]+d);px[i+3]=al; };
@@ -46,7 +47,7 @@ export function paint(spec){ const [k,...a]=spec.split(':'), px=new Uint8Clamped
     case 'dustline': { const l=+a[0], v=l?90+l*11:62; each((x,y)=>set(x,y,[v,l?v*.22:20,v],n(x,y,40)+(r(x,y,5)>.8&&l?50:0))); break; }
     // cutout plants
     case 'flower': rect(7,8,7,15,[70,130,50],20); set(6,12,[80,150,60]); set(8,11,[80,150,60]); set(5,11,[80,150,60]); rect(6,4,9,7,c,24); rect(5,5,10,6,c,24); set(7,5,[255,220,90]); set(8,6,[255,220,90]); set(8,5,[230,180,50]); break;
-    case 'blades': for(let i=0;i<13;i++){ let x=1+r(i,1)*14,h=6+r(i,2)*9|0; const l=(r(i,3)-.5)*.5; for(let y=0;y<h;y++){ set(Math.round(x),15-y,c,(y/h-.5)*46+n(i,y,16)); x+=l; } } break;
+    case 'lawn': case 'blades': for(let i=0;i<13;i++){ let x=1+r(i,1)*14,h=6+r(i,2)*9|0; const l=(r(i,3)-.5)*.5; for(let y=0;y<h;y++){ set(Math.round(x),15-y,c,(y/h-.5)*46+n(i,y,16)); x+=l; } } break;
     case 'twigs': for(let i=0;i<7;i++){ let x=7.5; const l=(i-3)*.42,h=6+r(i,2)*6|0; for(let y=0;y<h;y++){ set(Math.round(x),15-y,c,n(i,y,30)); if(y>2)x+=l; } } break;
     case 'sapling': rect(7,9,8,15,c2,16); each((x,y)=>{ if(y<11&&Math.hypot(x-7.5,(y-6)*1.1)<5.3-r(x,y)*1.6) set(x,y,c,n(x,y,50)); }); break;
     case 'shroom': rect(7,10,8,15,[225,215,200],12); each((x,y)=>{ if(y<11&&y>4&&Math.hypot(x-7.5,(y-10)*1.1)<5) set(x,y,c,n(x,y,20)); }); if(c[0]>180){set(6,7,[255,240,235]);set(9,8,[255,240,235]);set(4,9,[255,240,235]);} break;
@@ -54,9 +55,10 @@ export function paint(spec){ const [k,...a]=spec.split(':'), px=new Uint8Clamped
     case 'crop': { const st=+a[2]; for(let i=0;i<6;i++){ const x=1+i*2.6|0,h=3+st*3+(r(i,1)*3|0); for(let y=0;y<h;y++){ const col=st===3&&y>h-5?c2:c; set(x,15-y,col,n(i,y,30)); if(y%3===1) set(x+(i%2?1:-1),15-y,col,-10); } } break; }
     default: console.warn('no painter for',spec); nz(12); }
   return px; }
-export let atlas, tilePixels=[];
-export function buildAtlas(){ const n=TILES.length,data=new Uint8Array(n*S*S*4); TILES.forEach((t,i)=>{ const p=paint(t); tilePixels[i]=p; for(let y=0;y<S;y++) data.set(p.subarray(y*S*4,(y+1)*S*4),(i*S*S+(S-1-y)*S)*4); }); // row 0 = bottom
-  // bleed colour into clear texels so mipmaps have no dark fringes
-  for(let i=0;i<n;i++){ let s=[0,0,0],k=0; for(let j=0;j<256;j++){ const o=(i*256+j)*4; if(data[o+3]>0){ s[0]+=data[o];s[1]+=data[o+1];s[2]+=data[o+2];k++; } } if(k&&k<256) for(let j=0;j<256;j++){ const o=(i*256+j)*4; if(!data[o+3]) for(let q=0;q<3;q++) data[o+q]=s[q]/k; } }
-  atlas=new THREE.DataArrayTexture(data,S,S,n); atlas.format=THREE.RGBAFormat; atlas.magFilter=THREE.NearestFilter; atlas.minFilter=THREE.NearestMipmapLinearFilter; atlas.wrapS=atlas.wrapT=THREE.RepeatWrapping; atlas.generateMipmaps=true; atlas.needsUpdate=true; return atlas; }
+export let tilePixels=[];
+const arr=(data,n,l,aniso)=>{ const t=new THREE.DataArrayTexture(data,n,n,l); t.format=THREE.RGBAFormat; t.magFilter=THREE.LinearFilter; t.minFilter=THREE.LinearMipmapLinearFilter; t.wrapS=t.wrapT=THREE.RepeatWrapping; t.generateMipmaps=true; t.anisotropy=aniso; t.needsUpdate=true; t.onUpdate=()=>{t.image.data=null;}; return t; };
+// Paint every tile, then work it up to n x n with relief and shine. Returns colour, relief and the per-tile table.
+export function buildAtlas(n=128,aniso=8){ const L=TILES.length,col=new Uint8Array(L*n*n*4),nrm=new Uint8Array(L*n*n*4),tab=new Uint8Array(L*4),F=families(); TILES.forEach((t,i)=>{ const p=tilePixels[i]??=paint(t),f=F[i]; bake(p,t,f,n,i,col,nrm); tab.set([f.metal*255,f.emit*255,f.plant*255,255],i*4); });
+  const T=new THREE.DataTexture(tab,L,1); T.needsUpdate=true; return {col:arr(col,n,L,aniso),nrm:arr(nrm,n,L,aniso),tab:T}; }
+export function buildNoise(){ const t=new THREE.DataTexture(waves(),256,256); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.magFilter=THREE.LinearFilter; t.minFilter=THREE.LinearMipmapLinearFilter; t.generateMipmaps=true; t.anisotropy=8; t.needsUpdate=true; return t; }
 export const avgColor=l=>{ const p=tilePixels[l]; let r=0,g=0,b=0,n=0; for(let i=0;i<p.length;i+=4) if(p[i+3]){r+=p[i];g+=p[i+1];b+=p[i+2];n++;} return [r/n/255,g/n/255,b/n/255]; };

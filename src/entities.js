@@ -17,7 +17,7 @@ export function move(w,e,dx,dy,dz,step=0){ const r=e.r,h=e.h, hit=(x,y,z)=>w.col
   for(const [k,d] of [['x',dx],['z',dz]]){ if(!d) continue; const s=e[k]; if(ax(k,d)){ if(step&&(was||e.onGround)&&!hit(e.x,e.y+step,e.z)){ const sx=e[k],sy=e.y; e.y+=step; e[k]=s; const b=ax(k,d); if(Math.abs(e[k]-s)>Math.abs(sx-s)+1e-3){ ax('y',-step-.01); e.onGround=true; if(b) wall=true; continue; } e.y=sy; e[k]=sx; } wall=true; if(k==='x') e.vx=0; else e.vz=0; } } e.wall=wall; return wall; }
 const rnd=(a,b)=>a+Math.random()*(b-a);
 export class Entities{
-  constructor(scene,w,player){ this.scene=scene; this.w=w; this.p=player; this.list=[]; this.parts=[]; this.pmesh=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshBasicMaterial(),600); this.pmesh.frustumCulled=false; this.pmesh.setColorAt(0,new THREE.Color()); scene.add(this.pmesh); this.o=new THREE.Object3D(); this.texts=[]; }
+  constructor(scene,w,player){ this.scene=scene; this.w=w; this.p=player; this.list=[]; this.parts=[]; this.pmesh=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),Object.assign(new THREE.MeshBasicMaterial(),{defines:{SPARK:1}}),600); this.pmesh.frustumCulled=false; this.pmesh.setColorAt(0,new THREE.Color()); scene.add(this.pmesh); this.o=new THREE.Object3D(); this.texts=[]; }
   // everyone in the world: the local player plus friends
   all(){ return this.net?.players.size?[this.p,...this.net.players.values()]:[this.p]; }
   target(e){ let b=this.p,bd=1e9; for(const q of this.all()){ if(e.tame&&q.id===e.master) return q; const d=Math.hypot(q.x-e.x,q.y-e.y,q.z-e.z)+(q.dead||e.mob?.hostile&&q.creative?1e5:0); if(d<bd){bd=d;b=q;} } return b; }
