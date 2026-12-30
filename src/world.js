@@ -5,10 +5,12 @@ export {CH,SEA};
 export const ck=(cx,cz)=>(cx+32768)*65536+(cz+32768);
 export const pk=(x,y,z)=>x+','+y+','+z;
 const LOF=new Uint8Array(1024); for(const b of blocks) if(b) LOF[b.id]=b.light;
+const SOFT=new Uint8Array(1024); for(const b of blocks) if(b&&b.leaves) SOFT[b.id]=1; SOFT[ID.grass]=2;
 const EMITS=/lever|button|plate$|dust_|repeater|comparator|observer|hook|detector|daylight|trapped/;
 export const isWater=(id,m)=>id===ID.water||(id===MICRO&&(m&1));
+const NONE=new Set();
 export class World{
-  constructor(seed=1,opts={}){ this.seed=seed; this.gen=new Gen(seed,opts.flat); this.chunks=new Map(); this.edits=new Map(); this.te=new Map(); this.active=new Map(); this.sched=new Map(); this.schedKeys=new Set(); this.time=opts.time??1000; this.tick=0; this.queue=[]; this.last=null; this.lk=-1; this.hooks={sound(){},drop(){},mob(){},explode(){},particles(){},msg(){},entitiesIn:()=>[]}; this.logic=null; this.teSaved=new Map(); this.powerDirty=true; this.rand=Math.random; }
+  constructor(seed=1,opts={}){ this.seed=seed; this.gen=new Gen(seed,opts.flat); this.chunks=new Map(); this.edits=new Map(); this.te=new Map(); this.active=new Map(); this.sched=new Map(); this.schedKeys=new Set(); this.time=opts.time??1000; this.tick=0; this.queue=[]; this.last=null; this.lk=-1; this.hooks={sound(){},drop(){},mob(){},explode(){},particles(){},msg(){},entitiesIn:()=>[]}; this.logic=null; this.teSaved=new Map(); this.powerDirty=true; this.rand=Math.random; this.loose=[]; this.wilt=new Map(); }
   chunkAt(x,z){ const k=ck(x>>4,z>>4); if(k===this.lk) return this.last; this.lk=k; return this.last=this.chunks.get(k); }
   id(x,y,z){ if(y<0) return ID.bedrock; if(y>=CH) return 0; const c=this.chunkAt(x,z); return c?c.B[(x&15)+(z&15)*16+y*256]:0; }
   meta(x,y,z){ if(y<0||y>=CH) return 0; const c=this.chunkAt(x,z); return c?c.M[(x&15)+(z&15)*16+y*256]:0; }
@@ -51,7 +53,7 @@ export class World{
     const key=pk(x,y,z), nb=blocks[id], ob=blocks[old]; if(ob.ticks&&old!==id) this.active.delete(key); if(nb.ticks) this.active.set(key,id);
     if(old!==id){ if(this.te.has(key)&&!(ob.te&&nb.te&&ob.key===nb.key)) { this.te.delete(key); } if(ob.machine||nb.machine||ob.cable||nb.cable||ob.use||nb.use||nb.gen||ob.gen) this.powerDirty=true; }
     if(OPAQUE[old]!==OPAQUE[id]||old===MICRO||id===MICRO||this.opac(old,om)!==this.opac(id,meta)||this.emission(old,om,oa)!==this.emission(id,meta,micro)) this.relight(x,y,z); else this.dirtyAt(x,y,z);
-    this.hooks.changed?.(x,y,z,id,meta,micro,quiet); if(this.remote) return true;
+    this.hooks.changed?.(x,y,z,id,meta,micro,quiet); if(this.remote) return true; if(!this.fading&&(old===MICRO||id!==old&&ob.solid)&&!OPAQUE[id]&&this.loose.length<400) this.loose.push([x,y,z]);
     if(!quiet){ this.notify(x,y,z); if(this.logic&&(EMITS.test(nb.key)||EMITS.test(ob.key))) this.logic.ring(x,y,z); } return true; }
   // Apply a change that came from another player: no local simulation, and it works for chunks not loaded yet.
   receive(x,y,z,id,meta,micro){ if(this.loaded(x,z)){ const h=this.hooks.changed; this.hooks.changed=null; this.set(x,y,z,id,meta,micro,true); this.hooks.changed=h; } else { const k=ck(x>>4,z>>4); let e=this.edits.get(k); if(!e) this.edits.set(k,e=new Map()); e.set((x&15)+(z&15)*16+y*256,[id,meta,micro]); } }
@@ -62,10 +64,26 @@ export class World{
   flush(){ this.busy=true; let n=0; while(this.queue.length&&n++<20000){ const [x,y,z,f]=this.queue.splice(0,4); this.update(x,y,z,f); } if(n>=20000) this.queue.length=0; this.busy=false; }
   schedule(x,y,z,delay,force){ if(this.remote){ this.hooks.op?.(['t',x,y,z,delay]); return; } const k=pk(x,y,z); if(this.schedKeys.has(k)&&!force) return; this.schedKeys.add(k); const t=this.tick+Math.max(1,delay); let l=this.sched.get(t); if(!l) this.sched.set(t,l=[]); l.push([x,y,z]); }
   canStand(x,y,z,d=D){ const id=this.id(x+DIRS[d][0],y+DIRS[d][1],z+DIRS[d][2]); if(id===MICRO) return true; const b=blocks[id]; return b.solid&&(b.render==='cube'||b.render==='state'||d===D||b.opaque); }
+  // ---- leaves and grass with nothing left to hold them wither away
+  // Leaves hold within 6 cells of anything solid. Grass, and leaves placed by hand (meta 2), only need to be joined to something at any distance.
+  foliage(x,y,z){ const id=this.id(x,y,z); if(!id) return 0; if(id!==MICRO) return SOFT[id]; const a=this.micro(x,y,z); let k=0; for(let i=0;i<512;i++) if(a[i]){ if(!SOFT[a[i]]) return 0; k|=SOFT[a[i]]; } return k&2?2:k; } // 0 no, 1 leaves, 2 with grass
+  holds(x,y,z){ const id=this.id(x,y,z),b=blocks[id]; return !this.loaded(x,z)||id===MICRO||id>0&&!b.fluid&&b.solid; }
+  touches(x,y,z,d){ const [a,b,c]=DIRS[d],X=x+a,Y=y+b,Z=z+c,A=this.id(x,y,z)===MICRO?this.micro(x,y,z):null,B=this.id(X,Y,Z)===MICRO?this.micro(X,Y,Z):null; if(!A&&!B) return true; for(let p=0;p<8;p++)for(let q=0;q<8;q++){ const i=a?mi(a>0?7:0,p,q):b?mi(p,b>0?7:0,q):mi(p,q,c>0?7:0),j=a?mi(a>0?0:7,p,q):b?mi(p,b>0?0:7,q):mi(p,q,c>0?0:7); if((!A||A[i])&&(!B||B[j])) return true; } return false; }
+  // Is this cell joined to something firm? Walks through foliage, at most `far` cells deep; a very large body counts as held.
+  held(x,y,z,far,ok){ const seen=new Set([pk(x,y,z)]); let q=[[x,y,z]]; for(let n=0;q.length&&n<far;n++){ const nx=[]; for(const [a,b,c] of q) for(let d=0;d<6;d++){ const X=a+DIRS[d][0],Y=b+DIRS[d][1],Z=c+DIRS[d][2],k=pk(X,Y,Z); if(seen.has(k)||!this.holds(X,Y,Z)||!this.touches(a,b,c,d)) continue; if(!this.loaded(X,Z)||!this.foliage(X,Y,Z)||ok.has(k)&&far>99) return true; seen.add(k); nx.push([X,Y,Z]); } if(seen.size>1500) return true; q=nx; } return false; }
+  sweep(){ if(!this.loose.length) return; const [x,y,z]=this.loose[0],N=7,near=[],dist=new Map(); this.loose=this.loose.filter(p=>Math.max(Math.abs(p[0]-x),Math.abs(p[1]-y),Math.abs(p[2]-z))>1); let any=false;
+    for(let b=y-N;b<=y+N&&!any;b++)for(let c=z-N;c<=z+N&&!any;c++)for(let a=x-N;a<=x+N;a++){ const i=this.id(a,b,c); if(i&&(i===MICRO||SOFT[i])&&this.foliage(a,b,c)){ any=true; break; } } if(!any) return;
+    // distance to the nearest firm thing, spreading outwards from all of them at once
+    const R=N+6,W=2*R+1,kind=new Int8Array(W*W*W).fill(-1),at=(a,b,c)=>(a-x+R)+(c-z+R)*W+(b-y+R)*W*W,inside=(a,b,c)=>Math.abs(a-x)<=R&&Math.abs(b-y)<=R&&Math.abs(c-z)<=R,K=(a,b,c)=>{ if(!inside(a,b,c)) return 0; const i=at(a,b,c); return kind[i]<0?kind[i]=this.foliage(a,b,c):kind[i]; };
+    let q=[]; const D=new Uint8Array(W*W*W); for(let b=y-R;b<=y+R;b++)for(let c=z-R;c<=z+R;c++)for(let a=x-R;a<=x+R;a++) if(K(a,b,c)){ for(let d=0;d<6;d++){ const X=a+DIRS[d][0],Y=b+DIRS[d][1],Z=c+DIRS[d][2]; if(!(inside(X,Y,Z)?K(X,Y,Z):this.foliage(X,Y,Z))&&this.holds(X,Y,Z)&&this.touches(a,b,c,d)){ D[at(a,b,c)]=1; q.push([a,b,c]); break; } } }
+    for(let n=2;n<=6&&q.length;n++){ const nx=[]; for(const [a,b,c] of q) for(let d=0;d<6;d++){ const X=a+DIRS[d][0],Y=b+DIRS[d][1],Z=c+DIRS[d][2]; if(!K(X,Y,Z)||D[at(X,Y,Z)]||!this.touches(a,b,c,d)) continue; D[at(X,Y,Z)]=n; nx.push([X,Y,Z]); } q=nx; }
+    const ok=new Set(); for(let b=y-N;b<=y+N;b++)for(let c=z-N;c<=z+N;c++)for(let a=x-N;a<=x+N;a++){ const k=K(a,b,c); if(!k||D[at(a,b,c)]||this.wilt.has(pk(a,b,c))) continue; if(k===2||this.meta(a,b,c)&2){ if(this.held(a,b,c,999,ok)){ ok.add(pk(a,b,c)); continue; } } this.wilt.set(pk(a,b,c),this.tick+8+(Math.random()*90|0)); } }
+  wither(){ for(const [k,t] of this.wilt) if(t<=this.tick){ this.wilt.delete(k); const [x,y,z]=k.split(',').map(Number),kind=this.foliage(x,y,z); if(!kind) continue; const id=this.id(x,y,z),m=id===MICRO?dominant(this.micro(x,y,z)):id,w=blocks[m].leaves; const far=kind===2||this.meta(x,y,z)&2; this.fading=true; this.set(x,y,z,id===MICRO&&this.meta(x,y,z)&1?ID.water:0); this.fading=false; if(far) this.loose.push([x,y,z]); this.hooks.wilt?.(x,y,z,m); if(w&&Math.random()<.05) this.hooks.drop(x+.5,y+.3,z+.5,{k:Math.random()<.4?'apple':w+'_sapling',n:1}); } }
   update(x,y,z,from){ const id=this.id(x,y,z); if(!id) return; const b=blocks[id], m=this.meta(x,y,z);
     if(b.fluid){ this.schedule(x,y,z,b.fluid==='water'?5:15); return; }
     if(b.falls&&y>0){ const u=this.id(x,y-1,z); if(u===0||blocks[u].fluid||blocks[u].replace){ this.schedule(x,y,z,3); } }
     if(b.attach&&!this.canStand(x,y,z,m&7)||(b.floor||b.crop||(b.plant&&!b.stack))&&!this.canStand(x,y,z)||b.stack&&!(this.id(x,y-1,z)===id||this.canStand(x,y,z))){ this.breakBlock(x,y,z); return; }
+    if((b.plant||b.crop)&&from===D&&!b.stack&&this.id(x,y-1,z)===MICRO&&!info(this.micro(x,y-1,z)).top){ this.breakBlock(x,y,z); return; } // the ground under the stem was cut away
     if(b.crop&&this.id(x,y-1,z)!==ID.farmland&&b.crop!=='underwart'&&from===D&&!this.cellVoxels(x,y-1,z)){ this.breakBlock(x,y,z); return; }
     if(b.door){ const other=y+(m&8?-1:1); if(this.id(x,other,z)!==id){ this.set(x,y,z,0); return; } }
     if(b.bed){ const f=m&3,d=DIRS[(m&8)?f:(f+2)%4]; }
@@ -86,17 +104,17 @@ export class World{
     if(flowInto(x,y-1,z,8)&&m!==0) return; const lv=(m===8?0:m)+step; if(lv<8) for(let d=0;d<4;d++) flowInto(x+DIRS[d][0],y,z+DIRS[d][2],lv); }
   // ---- main tick, 20 per second
   step(px=0,pz=0,more=[]){ this.tick++; this.time=(this.time+1)%24000; if(this.remote) return; const l=this.sched.get(this.tick); if(l){ this.sched.delete(this.tick); for(const [x,y,z] of l) this.schedKeys.delete(pk(x,y,z)); for(const [x,y,z] of l){ if(!this.loaded(x,z)) continue; const id=this.id(x,y,z),m=this.meta(x,y,z),b=blocks[id]; if(b.fluid) this.fluidTick(x,y,z,id,m); else if(b.falls) this.fall(x,y,z,id,m); else this.logic?.scheduled(x,y,z,id,m); } }
-    this.logic?.tick(); for(const [X,Z] of [[px,pz],...more]) this.randomAround(X>>4,Z>>4); }
+    this.logic?.tick(); if(this.tick%5===0){ this.sweep(); this.wither(); } for(const [X,Z] of [[px,pz],...more]) this.randomAround(X>>4,Z>>4); }
   randomAround(pcx,pcz){ for(let a=-4;a<=4;a++)for(let b=-4;b<=4;b++){ const c=this.chunks.get(ck(pcx+a,pcz+b)); if(!c) continue; for(let i=0;i<10;i++){ const j=Math.random()*c.B.length|0; if(c.B[j]) this.random((c.cx<<4)+(j&15),j>>8,(c.cz<<4)+(j>>4&15),c.B[j],c.M[j]); } } }
   fall(x,y,z,id,m){ let Y=y; while(Y>0){ const t=this.id(x,Y-1,z); if(t===0||blocks[t].fluid||blocks[t].replace) Y--; else break; } if(Y===y) return; this.set(x,y,z,0); this.set(x,Y,z,id,m); this.hooks.sound('place',x,Y,z); }
-  random(x,y,z,id,m){ const b=blocks[id]; if(b.crop){ if((m&3)<3&&Math.random()<(this.meta(x,y-1,z)&1||b.crop==='underwart'?.5:.2)) this.set(x,y,z,id,m+1); }
+  random(x,y,z,id,m){ const b=blocks[id]; if((b.leaves||id===MICRO)&&!this.loose.length&&this.edits.has(ck(x>>4,z>>4))&&this.foliage(x,y,z)&&!this.held(x,y,z,6,NONE)) this.loose.push([x,y,z]); // left hanging in an older world if(b.crop){ if((m&3)<3&&Math.random()<(this.meta(x,y-1,z)&1||b.crop==='underwart'?.5:.2)) this.set(x,y,z,id,m+1); }
     else if(b.sapling&&Math.random()<.35) this.growTree(x,y,z,b.sapling);
     else if(id===ID.farmland){ let w=0; for(let a=-4;a<5&&!w;a++)for(let c=-4;c<5&&!w;c++) if(this.water(x+a,y,z+c)||this.water(x+a,y+1,z+c)) w=1; if(w!==(m&1)) this.set(x,y,z,id,w); }
     else if(id===ID.dirt&&!OPAQUE[this.id(x,y+1,z)]&&!this.water(x,y+1,z)&&this.light(x,y+1,z)>=144){ for(let i=0;i<4;i++){ const g=this.id(x-1+Math.random()*3|0,y-1+Math.random()*3|0,z-1+Math.random()*3|0); if(g===ID.grass){ this.set(x,y,z,ID.grass); break; } } }
     else if(id===ID.grass&&OPAQUE[this.id(x,y+1,z)]) this.set(x,y,z,ID.dirt);
     else if((id===ID.sugar_cane||id===ID.cactus)&&this.id(x,y+1,z)===0&&this.id(x,y-2,z)!==id&&Math.random()<.4) this.set(x,y+1,z,id); 
     else if(id===ID.ice&&(this.light(x,y,z)&15)>11) this.set(x,y,z,ID.water); }
-  growTree(x,y,z,w){ this.set(x,y,z,0); for(const [dx,dy,dz,id,ar] of makeTree(w,Math.random()*3|0)){ if(!dx&&!dy&&!dz&&ar&&this.id(x,y-1,z)===MICRO){ const o=this.micro(x,y-1,z).slice(); for(let i=0;i<512;i++) if(!o[i]) o[i]=ar[i]; this.setMicro(x,y-1,z,o); } const X=x+dx,Y=y+dy,Z=z+dz,c=this.id(X,Y,Z); if(c===0||blocks[c].replace) this.set(X,Y,Z,id,0,ar,true); else if(c===MICRO&&ar){ const o=this.micro(X,Y,Z).slice(); for(let i=0;i<512;i++) if(!o[i]) o[i]=ar[i]; this.setMicro(X,Y,Z,o); } } }
+  growTree(x,y,z,w){ this.set(x,y,z,0); for(const [dx,dy,dz,id,ar] of makeTree(w,Math.random()*1e6|0)){  const X=x+dx,Y=y+dy,Z=z+dz,c=this.id(X,Y,Z); if(c===0||blocks[c].replace) this.set(X,Y,Z,id,0,ar,true); else if(c===MICRO&&ar){ const o=this.micro(X,Y,Z).slice(); for(let i=0;i<512;i++) if(!o[i]) o[i]=ar[i]; this.setMicro(X,Y,Z,o); } } }
   daylight(){ const t=this.time/24000*Math.PI*2; return Math.max(0,Math.min(1,Math.sin(t)*2.2+.35)); } // time 0 = sunrise, 6000 = noon
   // ---- queries
   boxes(x,y,z,id=this.id(x,y,z)){ const b=blocks[id]; if(b.render==='cube'||b.render==='state') return [[0,0,0,16,b.tall?b.tall*16:16,16]]; if(b.render==='cross'||b.render==='crop') return [[3,0,3,13,b.render==='crop'?6:12,13]]; if(!b.model) return []; return b.model(this.meta(x,y,z),(a,c,d)=>this.id(x+a,y+c,z+d)); }

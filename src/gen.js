@@ -5,7 +5,8 @@ export const CH=128, SEA=62, UNDER=24;
 const idx=(x,y,z)=>x+z*16+y*256;
 const clamp=(v,a,b)=>v<a?a:v>b?b:v;
 export class Gen{
-  constructor(seed,flat=false){ this.seed=seed; this.flat=flat; this.surf=new Map(); this.trees={}; for(const w in WOODS) this.trees[w]=[0,1,2].map(v=>makeTree(w,v)); }
+  constructor(seed,flat=false){ this.seed=seed; this.flat=flat; this.surf=new Map(); this.trees={}; this.old=new Set(); } // old: chunks built on before trees grew branches; trees there keep their first shape
+  tree(w,v,old){ return this.trees[w+v+old]??=old?oldTree(w,v):makeTree(w,v); }
   height(x,z){ if(this.flat) return 64; const s=this.seed; let c=fbm(x/320,z/320,s,3), m=fbm(x/190,z/190,s+5,3), d=fbm(x/46,z/46,s+9,3);
     let h=SEA-14+c*36; const mt=clamp((m-.54)*5,0,1); h+=mt*mt*46*(.45+d*.9)*(.3+.7*clamp((c-.36)*9,0,1)); h+=(d-.5)*8;
     h+=Math.abs(n2(x/17,z/17,s+30)-.5)*12*Math.max(0,mt-.3); return clamp(h,34,118); }
@@ -14,7 +15,8 @@ export class Gen{
   treeAt(gx,gz){ const s=this.seed,r=hash(gx,1,gz,s+70), x=gx*6+(hash(gx,2,gz,s)*5|0), z=gz*6+(hash(gx,3,gz,s)*5|0), h=this.height(x+.5,z+.5), b=this.biome(x,z,h);
     const den={meadow:.05,forest:.55,birch_grove:.5,dark_forest:.85,taiga:.45,savanna:.12,jungle:.75}[b]; if(!den||r>den||h<SEA+2||this.flat) return null;
     const w=b==='taiga'?'spruce':b==='savanna'?'acacia':b==='jungle'?'jungle':b==='birch_grove'?'birch':b==='dark_forest'?(r<.6?'dark_oak':'oak'):r<den*.2?'birch':'oak';
-    return {x,z,y:Math.floor(h),t:this.trees[w][hash(gx,4,gz,s)*3|0]}; }
+    let old=false; if(this.old.size) for(let a=(x-7)>>4;a<=(x+7)>>4;a++)for(let c=(z-7)>>4;c<=(z+7)>>4;c++) if(this.old.has(a+','+c)) old=true;
+    return {x,z,y:Math.floor(h),old,t:this.tree(w,hash(gx,4,gz,s)*(old?3:TREES)|0,old)}; }
   chunk(cx,cz){ const B=new Uint16Array(256*CH), M=new Uint16Array(256*CH), mic=new Map(), te=[], mobs=[]; const ox=cx*16,oz=cz*16,s=this.seed, rnd=rng(hash(cx,7,cz,s)*4294967295);
     const hs=new Float32Array(17*17); for(let z=0;z<17;z++)for(let x=0;x<17;x++) hs[x+z*17]=this.height(ox+x,oz+z);
     // coarse cave lattice, 4x4x4, trilinear
@@ -40,9 +42,9 @@ export class Gen{
     }
     if(!this.flat){ this.ores(B,rnd); const r=rng(hash(cx,31,cz,s)*4294967295); vein(B,r,ID.copper_ore,10,9,30,92,ID.stone); vein(B,r,ID.sulphur_ore,7,8,24,62,ID.stone); }
     // trees from this and neighbouring cells, so canopies cross chunk edges
-    for(let gz=Math.floor((oz-5)/6);gz<=Math.floor((oz+20)/6);gz++)for(let gx=Math.floor((ox-5)/6);gx<=Math.floor((ox+20)/6);gx++){ const t=this.treeAt(gx,gz); if(!t) continue;
+    for(let gz=Math.floor((oz-11)/6);gz<=Math.floor((oz+22)/6);gz++)for(let gx=Math.floor((ox-11)/6);gx<=Math.floor((ox+22)/6);gx++){ const t=this.treeAt(gx,gz); if(!t) continue;
       for(const [dx,dy,dz,id,ar] of t.t){ const x=t.x+dx-ox,y=t.y+dy,z=t.z+dz-oz; if(x<0||z<0||x>15||z>15||y>=CH) continue; const i=idx(x,y,z),cur=B[i];
-        if(cur===0) { B[i]=id; if(ar) mic.set(i,ar); } else if(cur===MICRO&&ar){ const o=mic.get(i).slice(); for(let k=0;k<512;k++) if(!o[k]) o[k]=ar[k]; else if(ar[k]&&dx===0&&dz===0) o[k]=ar[k]; mic.set(i,o); } } }
+        if(cur===0) { B[i]=id; if(ar) mic.set(i,ar); } else if(!t.old&&blocks[cur].leaves&&(ar?ar.some(q=>q&&!blocks[q].leaves):!blocks[id].leaves)){ if(ar){ B[i]=MICRO; mic.set(i,ar.map(q=>q&&!blocks[q].leaves?q:cur)); } else B[i]=id; } /* a limb through a neighbour's leaves */ else if(cur===MICRO&&(ar||!t.old)){ const o=mic.get(i).slice(); if(!ar){ for(let k=0;k<512;k++) if(!o[k]) o[k]=id; mic.set(i,o); continue; } for(let k=0;k<512;k++) if(!o[k]) o[k]=ar[k]; else if(ar[k]&&(dx===0&&dz===0||!t.old&&blocks[o[k]].leaves&&!blocks[ar[k]].leaves)) o[k]=ar[k]; mic.set(i,o); } } }
     // plants
     if(!this.flat) for(let z=0;z<16;z++)for(let x=0;x<16;x++){ let y=CH-2; while(y>0&&B[idx(x,y,z)]===0) y--; const i=idx(x,y,z), g=B[i]===MICRO?mic.get(i)[0]||mic.get(i)[27]:B[i], up=idx(x,y+1,z), r=rnd(), bio=biomes[x+z*16]; if(y<SEA-1) continue; const bare=B[i]===MICRO&&!info(mic.get(i)).top;
       if(g===ID.grass){ if(r<(bio==='savanna'?.25:.11)) B[up]=ID.tall_grass; else if(r<.125) B[up]=ID[['dandelion','poppy','azure_bluet','oxeye_daisy','cornflower','red_tulip','orange_tulip','pink_tulip','allium','blue_orchid'][clamp((n2((ox+x)/20,(oz+z)/20,s+62)-.1)*12.5,0,9)|0]]; else if(r<.126&&bio!=='savanna') B[seat(x,y,z,g)]=ID.pumpkin; else if(r<.1275&&bio==='jungle') B[seat(x,y,z,g)]=ID.melon; else if(bio==='dark_forest'&&r<.14) B[up]=r<.133?ID.red_mushroom:ID.brown_mushroom; else if(r>.9992) wild(['wheat_crop','carrots','potatoes','beetroots'],x,y,z); }
@@ -88,8 +90,27 @@ export class Gen{
 // Newer ores draw from their own random stream, so the rest of an old world stays exactly as it was.
 function vein(B,r,id,n,size,lo,hi,host){ for(let k=0;k<n;k++){ let x=r()*16|0,z=r()*16|0,y=lo+r()*(hi-lo)|0; for(let i=0;i<size;i++){ const j=idx(clamp(x,0,15),clamp(y,1,CH-1),clamp(z,0,15)); if(B[j]===host) B[j]=id; const q=r()*6|0; if(q<2)x+=q*2-1; else if(q<4)z+=q*2-5; else y+=q*2-9; } } }
 export const mesa=y=>ID[['terracotta','orange_terracotta','yellow_terracotta','terracotta','brown_terracotta','red_terracotta','white_terracotta','orange_terracotta','terracotta','light_gray_terracotta'][(y*7+(y>>2))%10]];
-// Trees are sculpted at quarter-metre resolution: round trunks and blobby canopies.
-export function makeTree(w,v){ const log=ID[w+'_log'],leaf=ID[w+'_leaves'], r=rng(v*991+w.length*77+3), H={oak:4,birch:5,spruce:7,jungle:9,acacia:5,dark_oak:5}[w]+v, blobs=[];
+// Trees are grown: a slightly leaning trunk, limbs that curve outwards, twigs off the limbs, and a clump of leaves on every tip.
+// Wood is sculpted at 1/8 m, leaves at 1/4 m. Everything stays within 6 m of the trunk (chunk() looks that far for neighbours).
+export const TREES=12;
+const GROW={ // trunk height + spread, trunk radius, limbs, where they start, how far out, how steeply up, leaf clump size and flatness
+  oak:{h:[4.2,2],r:.34,n:[4,3],from:.42,len:[2,1.3],up:.55,leaf:1.45,flat:.8,top:1.7}, birch:{h:[6,2.4],r:.23,n:[5,3],from:.4,len:[1,.9],up:.95,leaf:1.05,flat:1,top:1.25}, jungle:{h:[9,4],r:.44,n:[5,3],from:.55,len:[2,1.6],up:.45,leaf:1.6,flat:.6,top:2.1,roots:4},
+  acacia:{h:[3.4,1.2],r:.3,n:[3,2],from:.55,len:[2.6,1.2],up:.85,leaf:1.75,flat:.34,top:1.5}, dark_oak:{h:[4.8,1.8],r:.5,n:[6,3],from:.4,len:[2.2,1.3],up:.4,leaf:1.6,flat:.75,top:2,roots:3}};
+export function makeTree(w,v){ const log=ID[w+'_log'],leaf=ID[w+'_leaves'],r=rng(v*7919+w.length*131+w.charCodeAt(0)*17+11),wood=[],blobs=[],rr=([a,b])=>a+r()*b;
+  const limb=(a,b,ra,rb)=>wood.push([a,b,ra,rb]), clump=(p,R,q)=>blobs.push([p[0],p[1],p[2],R,R*q]);
+  if(w==='spruce'){ const H=7.5+r()*3.5,lx=(r()-.5)*.5,lz=(r()-.5)*.5,at=y=>[lx*y/H,y,lz*y/H]; limb([0,-1,0],at(H),.34,.1); let a=r()*6.28; for(let y=1.9+r()*.8;y<H-.4;y+=.85+r()*.25){ const L=(H-y)/H*3+.35,n=L>1.4?5:4; for(let i=0;i<n;i++){ a+=6.28/n+(r()-.5)*.5; const l=L*(.75+r()*.4),c=at(y),e=[c[0]+Math.cos(a)*l,y-l*.24,c[2]+Math.sin(a)*l]; limb(c,e,.13,.09); for(let k=.35;k<=1;k+=.33) clump(c.map((q,j)=>q+(e[j]-q)*k),.42+.3*(1-k)+L*.1,.62); } a+=.6; } clump(at(H),.55,1.7); }
+  else { const g=GROW[w],H=rr(g.h),bend=r()*6.28,B=(w==='acacia'?1.1:.45)*(.4+r()*.8),at=y=>{ const t=Math.max(0,y/H); return [Math.cos(bend)*B*t*t,y,Math.sin(bend)*B*t*t]; },thick=y=>g.r*(1-.55*Math.max(0,y/H));
+    for(let i=0;i<5;i++) limb(at(i*H/5),at((i+1)*H/5),thick(i*H/5),thick((i+1)*H/5)); limb([0,-1,0],[0,0,0],g.r*1.1,g.r); for(let i=0,n=g.roots||0,a=r()*6.28;i<n;i++,a+=6.28/n){ limb([0,.75,0],[Math.cos(a)*.95,-.35,Math.sin(a)*.95],g.r*.5,.16); }
+    clump(at(H),g.top*(.85+r()*.3),g.flat); const n=Math.floor(rr(g.n)); let a=r()*6.28;
+    for(let i=0;i<n;i++){ a+=2.4+(r()-.5)*.7; const f=g.from+(.95-g.from)*(i+.5*r())/n,c=at(H*f),L=rr(g.len)*(1.12-.4*f),up=g.up*(.7+r()*.6),ca=Math.cos(a),sa=Math.sin(a),k=[c[0]+ca*L*.55,c[1]+L*up*.35,c[2]+sa*L*.55],e=[c[0]+ca*L,c[1]+L*up,c[2]+sa*L],t=Math.min(.24,thick(c[1])*.62);
+      limb(c,k,t,t*.8); limb(k,e,t*.8,.1); clump(e,g.leaf*(.8+r()*.4),g.flat); for(let j=0,m=r()<.35?2:1;j<m;j++){ const b=a+(j?-1:r()<.5?-1:1)*(.6+r()*.5),l=L*(.35+r()*.3),q=[k[0]+Math.cos(b)*l,k[1]+l*up*(.6+r()*.7),k[2]+Math.sin(b)*l]; limb(k,q,t*.65,.09); clump(q,g.leaf*(.6+r()*.3),g.flat); } } }
+  const cells=new Map(),cell=(X,Y,Z)=>{ const x=X>>3,y=Y>>3,z=Z>>3,k=(x+16)*4096+(y+16)*64+z+16; let a=cells.get(k); if(!a) cells.set(k,a=[x,y,z,new Uint8Array(512)]); return a[3]; };
+  // leaves first, wood over them. Model space has the trunk at the middle of its cell.
+  for(const [a,b,c,R,Q] of blobs) for(let Y=Math.floor((b-Q)*4);Y<=(b+Q)*4;Y++) for(let Z=Math.max(-22,Math.floor((c+.5-R)*4));Z<=Math.min(25,(c+.5+R)*4);Z++) for(let X=Math.max(-22,Math.floor((a+.5-R)*4));X<=Math.min(25,(a+.5+R)*4);X++) if(Math.hypot(((X+.5)/4-.5-a)/R,((Y+.5)/4-b)/Q,((Z+.5)/4-.5-c)/R)<1-hash(X,Y,Z,v)*.2){ const o=cell(X*2,Y*2,Z*2); for(let i=0;i<8;i++) o[mi((X*2&7)+(i&1),(Y*2&7)+(i>>1&1),(Z*2&7)+(i>>2))]=leaf; }
+  for(const [p,q,ra,rb] of wood){ const d=q.map((e,i)=>e-p[i]),L=d[0]**2+d[1]**2+d[2]**2,m=Math.max(ra,rb)+.07,lo=i=>Math.floor((Math.min(p[i],q[i])-m+(i===1?0:.5))*8),hi=i=>Math.ceil((Math.max(p[i],q[i])+m+(i===1?0:.5))*8); for(let Y=Math.max(-8,lo(1));Y<=hi(1);Y++)for(let Z=Math.max(-44,lo(2));Z<=Math.min(51,hi(2));Z++)for(let X=Math.max(-44,lo(0));X<=Math.min(51,hi(0));X++){ const e=[(X+.5)/8-.5-p[0],(Y+.5)/8-p[1],(Z+.5)/8-.5-p[2]],t=Math.max(0,Math.min(1,(e[0]*d[0]+e[1]*d[1]+e[2]*d[2])/L)); if(Math.hypot(e[0]-d[0]*t,e[1]-d[1]*t,e[2]-d[2]*t)<=ra+(rb-ra)*t) cell(X,Y,Z)[mi(X&7,Y&7,Z&7)]=log; } }
+  return [...cells.values()].filter(([,,,a])=>a.some(q=>q)).map(([x,y,z,a])=>a.every(q=>q===a[0])?[x,y,z,a[0],null]:[x,y,z,MICRO,a]); }
+// The first trees, straight and round. Only used around things built before branches arrived.
+function oldTree(w,v){ const log=ID[w+'_log'],leaf=ID[w+'_leaves'], r=rng(v*991+w.length*77+3), H={oak:4,birch:5,spruce:7,jungle:9,acacia:5,dark_oak:5}[w]+v, blobs=[];
   if(w==='spruce') for(let i=0;i<5;i++) blobs.push([0,H-4.5+i*1.35,0,2.6-i*.48,.95]); else if(w==='acacia') blobs.push([0,H+.3,0,3.3,1],[1.4,H-.8,.8,1.6,.7]);
   else { blobs.push([0,H,0,w==='birch'?1.9:2.5,w==='birch'?2.2:1.9]); for(let i=0;i<4;i++){ const a=r()*6.28; blobs.push([Math.cos(a)*1.5,H-.8+r()*1.4,Math.sin(a)*1.5,1.3+r()*.5,1.2]); } }
   const cells=new Map(), put=(X,Y,Z,id)=>{ const x=X>>3,y=Y>>3,z=Z>>3,k=x+','+y+','+z; let a=cells.get(k); if(!a) cells.set(k,a=[x,y,z,new Uint8Array(512)]); const i=mi(X&7,Y&7,Z&7); if(id===log||!a[3][i]) a[3][i]=id; };

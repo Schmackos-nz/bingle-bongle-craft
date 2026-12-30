@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node --test test/sim.test.mjs test/reach.test.mjs",
+    "test": "node --test test/sim.test.mjs test/reach.test.mjs test/trees.test.mjs",
     "smoke": "node test/browser.mjs"
   },
   "devDependencies": {
