@@ -91,7 +91,7 @@ export class Logic{
     else if(id===ID.trapped_chest){ const te=w.te.get(pk(x,y,z)),on=!!te?.open; if(on!==!!(m&8)) this.setSig(x,y,z,id,(m&7)|(on?8:0)); }
     else if(id===ID.tripwire_hook){ if(t%2) return; const f=OPP[m&7],v=DIRS[f]; let on=false,k=1; for(;k<=40;k++){ const q=w.id(x+v[0]*k,y,z+v[2]*k); if(q===ID.string_wire){ if(this.plateCount(x+v[0]*k,y,z+v[2]*k).length) on=true; } else break; } const e=w.id(x+v[0]*k,y,z+v[2]*k)===id&&k>1; on=on&&e; if(on!==!!(m&8)) this.setSig(x,y,z,id,(m&7)|(on?8:0)); }
     else if(id===ID.hopper){ if((t+x+z&7)||this.power(x,y,z)>0) return; const te=this.te(x,y,z),v=DIRS[m&7]; for(let i=0;i<5;i++) if(te.slots[i]){ if(this.insert(x+v[0],y+v[1],z+v[2],{...te.slots[i],n:1})){ if(--te.slots[i].n<=0) te.slots[i]=null; break; } }
-      const src=this.extract(x,y+1,z); if(src){ const [T,i]=src,s=T.slots[i]; if(this.insert(x,y,z,{...s,n:1})&&--s.n<=0) T.slots[i]=null; } else for(const e of w.hooks.entitiesIn(x,y+.6,z,x+1,y+1.8,z+1)) if(e.type==='item'&&this.insert(x,y,z,e.stack)){ e.dead=true; break; } }
+      const src=this.extract(x,y+1,z); if(src){ const [T,i]=src,s=T.slots[i]; if(this.insert(x,y,z,{...s,n:1})&&--s.n<=0) T.slots[i]=null; } else for(const e of w.hooks.entitiesIn(x,y+.6,z,x+1,y+1.8,z+1)) if(e.type==='item'&&!e.stack.v&&this.insert(x,y,z,e.stack)){ e.dead=true; break; } }
     else if(id===ID.spawner){ if(t%160===0) w.hooks.spawner?.(x,y,z,w.te.get(pk(x,y,z))?.mob||'mulcher'); } }
   tick(){ const w=this.w; for(const [k,id] of w.active){ const p=k.split(',').map(Number); if(w.id(...p)!==id){ if(w.loaded(p[0],p[2])) w.active.delete(k); continue; } this.activeTick(...p,id,w.meta(...p)); } this.grid(); }
   // ---- electricity

@@ -1,6 +1,6 @@
-import {ID,MICRO,WOODS} from './blocks.js';
+import {ID,MICRO,WOODS,blocks} from './blocks.js';
 import {hash,rng,n2,n3,fbm} from './noise.js';
-import {mi} from './shapes.js';
+import {mi,info} from './shapes.js';
 export const CH=128, SEA=62, UNDER=24;
 const idx=(x,y,z)=>x+z*16+y*256;
 const clamp=(v,a,b)=>v<a?a:v>b?b:v;
@@ -44,12 +44,15 @@ export class Gen{
       for(const [dx,dy,dz,id,ar] of t.t){ const x=t.x+dx-ox,y=t.y+dy,z=t.z+dz-oz; if(x<0||z<0||x>15||z>15||y>=CH) continue; const i=idx(x,y,z),cur=B[i];
         if(cur===0) { B[i]=id; if(ar) mic.set(i,ar); } else if(cur===MICRO&&ar){ const o=mic.get(i).slice(); for(let k=0;k<512;k++) if(!o[k]) o[k]=ar[k]; else if(ar[k]&&dx===0&&dz===0) o[k]=ar[k]; mic.set(i,o); } } }
     // plants
-    if(!this.flat) for(let z=0;z<16;z++)for(let x=0;x<16;x++){ let y=CH-2; while(y>0&&B[idx(x,y,z)]===0) y--; const i=idx(x,y,z), g=B[i]===MICRO?mic.get(i)[0]||mic.get(i)[27]:B[i], up=idx(x,y+1,z), r=rnd(), bio=biomes[x+z*16]; if(y<SEA-1) continue;
-      if(g===ID.grass){ if(r<(bio==='savanna'?.25:.11)) B[up]=ID.tall_grass; else if(r<.125) B[up]=ID[['dandelion','poppy','azure_bluet','oxeye_daisy','cornflower','red_tulip','orange_tulip','pink_tulip','allium','blue_orchid'][clamp((n2((ox+x)/20,(oz+z)/20,s+62)-.1)*12.5,0,9)|0]]; else if(r<.126&&bio!=='savanna') B[up]=ID.pumpkin; else if(r<.1275&&bio==='jungle') B[up]=ID.melon; else if(bio==='dark_forest'&&r<.14) B[up]=r<.133?ID.red_mushroom:ID.brown_mushroom; else if(r>.9992) wild(['wheat_crop','carrots','potatoes','beetroots'],x,y,z); }
+    if(!this.flat) for(let z=0;z<16;z++)for(let x=0;x<16;x++){ let y=CH-2; while(y>0&&B[idx(x,y,z)]===0) y--; const i=idx(x,y,z), g=B[i]===MICRO?mic.get(i)[0]||mic.get(i)[27]:B[i], up=idx(x,y+1,z), r=rnd(), bio=biomes[x+z*16]; if(y<SEA-1) continue; const bare=B[i]===MICRO&&!info(mic.get(i)).top;
+      if(g===ID.grass){ if(r<(bio==='savanna'?.25:.11)) B[up]=ID.tall_grass; else if(r<.125) B[up]=ID[['dandelion','poppy','azure_bluet','oxeye_daisy','cornflower','red_tulip','orange_tulip','pink_tulip','allium','blue_orchid'][clamp((n2((ox+x)/20,(oz+z)/20,s+62)-.1)*12.5,0,9)|0]]; else if(r<.126&&bio!=='savanna') B[seat(x,y,z,g)]=ID.pumpkin; else if(r<.1275&&bio==='jungle') B[seat(x,y,z,g)]=ID.melon; else if(bio==='dark_forest'&&r<.14) B[up]=r<.133?ID.red_mushroom:ID.brown_mushroom; else if(r>.9992) wild(['wheat_crop','carrots','potatoes','beetroots'],x,y,z); }
       else if(g===ID.podzol&&r<.1) B[up]=ID.fern;
-      else if((g===ID.sand||g===ID.red_sand)&&y>=SEA){ if(r<.006&&x>0&&z>0&&x<15&&z<15&&!B[up-1]&&!B[up+1]&&!B[up-16]&&!B[up+16]){ for(let k=0;k<2+r*300;k++) B[up+k*256]=ID.cactus; } else if(r<.016) B[up]=ID.dead_bush; }
-      if((g===ID.grass||g===ID.sand)&&y<=SEA+1&&r>.86&&n2((ox+x)/8,(oz+z)/8,s+63)>.55&&near(x,y,z)) for(let k=0;k<2+(r*100|0)%2;k++) B[up+k*256]=ID.sugar_cane; }
-    function wild(list,x,y,z){ const k=ID[list[rnd()*4|0]]; for(let j=-1;j<2;j++)for(let i=-1;i<2;i++){ const X=x+i,Z=z+j; if(X<0||Z<0||X>15||Z>15) continue; for(let yy=y+2;yy>y-2;yy--){ const q=idx(X,yy,Z); if(B[q]===MICRO||B[q]===ID.grass){ if(!B[q+256]||B[q+256]===ID.tall_grass){B[q+256]=k;M[q+256]=3;} break; } } } }
+      else if((g===ID.sand||g===ID.red_sand)&&y>=SEA){ if(r<.006&&x>0&&z>0&&x<15&&z<15&&!B[up-1]&&!B[up+1]&&!B[up-16]&&!B[up+16]){ const o=seat(x,y,z,g); for(let k=0;k<2+r*300;k++) B[o+k*256]=ID.cactus; } else if(r<.016) B[up]=ID.dead_bush; }
+      if((g===ID.grass||g===ID.sand)&&y<=SEA+1&&r>.86&&n2((ox+x)/8,(oz+z)/8,s+63)>.55&&near(x,y,z)){ const o=seat(x,y,z,g); for(let k=0;k<2+(r*100|0)%2;k++) B[o+k*256]=ID.sugar_cane; }
+      if(bare&&blocks[B[up]].plant&&!blocks[B[up]].stack) B[up]=0; } // no ground under the stem
+    // Whole blocks need level ground: settle into a mostly empty surface cell, or top up a mostly full one.
+    function seat(x,y,z,g){ const i=idx(x,y,z),fill=j=>{ if(B[j]===MICRO){ B[j]=g; M[j]=0; mic.delete(j); } }; if(B[i]===MICRO&&y>=SEA&&info(mic.get(i)).count<=256&&B[i-256]){ B[i]=M[i]=0; mic.delete(i); B[i+256]=0; fill(i-256); return i; } fill(i); return i+256; }
+    function wild(list,x,y,z){ const k=ID[list[rnd()*4|0]]; for(let j=-1;j<2;j++)for(let i=-1;i<2;i++){ const X=x+i,Z=z+j; if(X<0||Z<0||X>15||Z>15) continue; for(let yy=y+2;yy>y-2;yy--){ const q=idx(X,yy,Z); if(B[q]===MICRO||B[q]===ID.grass){ if((B[q]!==MICRO||info(mic.get(q)).top)&&(!B[q+256]||B[q+256]===ID.tall_grass)){B[q+256]=k;M[q+256]=3;} break; } } } }
     function near(x,y,z){ for(const [a,b] of [[1,0],[-1,0],[0,1],[0,-1],[2,0],[-2,0],[0,2],[0,-2]]){ const X=x+a,Z=z+b; if(X>=0&&Z>=0&&X<16&&Z<16&&B[idx(X,SEA-1,Z)]===ID.water) return true; } return false; }
     if(!this.flat) this.structures(cx,cz,B,M,mic,te,mobs,rnd,tops,biomes);
     // wildlife

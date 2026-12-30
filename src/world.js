@@ -96,7 +96,7 @@ export class World{
     else if(id===ID.grass&&OPAQUE[this.id(x,y+1,z)]) this.set(x,y,z,ID.dirt);
     else if((id===ID.sugar_cane||id===ID.cactus)&&this.id(x,y+1,z)===0&&this.id(x,y-2,z)!==id&&Math.random()<.4) this.set(x,y+1,z,id); 
     else if(id===ID.ice&&(this.light(x,y,z)&15)>11) this.set(x,y,z,ID.water); }
-  growTree(x,y,z,w){ this.set(x,y,z,0); for(const [dx,dy,dz,id,ar] of makeTree(w,Math.random()*3|0)){ const X=x+dx,Y=y+dy,Z=z+dz,c=this.id(X,Y,Z); if(c===0||blocks[c].replace) this.set(X,Y,Z,id,0,ar,true); else if(c===MICRO&&ar){ const o=this.micro(X,Y,Z).slice(); for(let i=0;i<512;i++) if(!o[i]) o[i]=ar[i]; this.setMicro(X,Y,Z,o); } } }
+  growTree(x,y,z,w){ this.set(x,y,z,0); for(const [dx,dy,dz,id,ar] of makeTree(w,Math.random()*3|0)){ if(!dx&&!dy&&!dz&&ar&&this.id(x,y-1,z)===MICRO){ const o=this.micro(x,y-1,z).slice(); for(let i=0;i<512;i++) if(!o[i]) o[i]=ar[i]; this.setMicro(x,y-1,z,o); } const X=x+dx,Y=y+dy,Z=z+dz,c=this.id(X,Y,Z); if(c===0||blocks[c].replace) this.set(X,Y,Z,id,0,ar,true); else if(c===MICRO&&ar){ const o=this.micro(X,Y,Z).slice(); for(let i=0;i<512;i++) if(!o[i]) o[i]=ar[i]; this.setMicro(X,Y,Z,o); } } }
   daylight(){ const t=this.time/24000*Math.PI*2; return Math.max(0,Math.min(1,Math.sin(t)*2.2+.35)); } // time 0 = sunrise, 6000 = noon
   // ---- queries
   boxes(x,y,z,id=this.id(x,y,z)){ const b=blocks[id]; if(b.render==='cube'||b.render==='state') return [[0,0,0,16,b.tall?b.tall*16:16,16]]; if(b.render==='cross'||b.render==='crop') return [[3,0,3,13,b.render==='crop'?6:12,13]]; if(!b.model) return []; return b.model(this.meta(x,y,z),(a,c,d)=>this.id(x+a,y+c,z+d)); }
