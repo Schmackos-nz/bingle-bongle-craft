@@ -10,7 +10,7 @@ const EMITS=/lever|button|plate$|dust_|repeater|comparator|observer|hook|detecto
 export const isWater=(id,m)=>id===ID.water||(id===MICRO&&(m&1));
 const NONE=new Set();
 export class World{
-  constructor(seed=1,opts={}){ this.seed=seed; this.gen=new Gen(seed,opts.flat); this.chunks=new Map(); this.edits=new Map(); this.te=new Map(); this.active=new Map(); this.sched=new Map(); this.schedKeys=new Set(); this.time=opts.time??1000; this.tick=0; this.queue=[]; this.last=null; this.lk=-1; this.hooks={sound(){},drop(){},mob(){},explode(){},particles(){},msg(){},entitiesIn:()=>[]}; this.logic=null; this.teSaved=new Map(); this.powerDirty=true; this.rand=Math.random; this.loose=[]; this.wilt=new Map(); }
+  constructor(seed=1,opts={}){ this.seed=seed; this.gen=new Gen(seed,opts.flat); this.chunks=new Map(); this.edits=new Map(); this.te=new Map(); this.active=new Map(); this.sched=new Map(); this.schedKeys=new Set(); this.time=opts.time??1000; this.day=0; this.tick=0; this.queue=[]; this.last=null; this.lk=-1; this.hooks={sound(){},drop(){},mob(){},explode(){},particles(){},msg(){},entitiesIn:()=>[]}; this.logic=null; this.teSaved=new Map(); this.powerDirty=true; this.rand=Math.random; this.loose=[]; this.wilt=new Map(); }
   chunkAt(x,z){ const k=ck(x>>4,z>>4); if(k===this.lk) return this.last; this.lk=k; return this.last=this.chunks.get(k); }
   id(x,y,z){ if(y<0) return ID.bedrock; if(y>=CH) return 0; const c=this.chunkAt(x,z); return c?c.B[(x&15)+(z&15)*16+y*256]:0; }
   meta(x,y,z){ if(y<0||y>=CH) return 0; const c=this.chunkAt(x,z); return c?c.M[(x&15)+(z&15)*16+y*256]:0; }
@@ -88,7 +88,7 @@ export class World{
     if(b.door){ const other=y+(m&8?-1:1); if(this.id(x,other,z)!==id){ this.set(x,y,z,0); return; } }
     if(b.bed){ const f=m&3,d=DIRS[(m&8)?f:(f+2)%4]; }
     this.logic?.neighbour(x,y,z,id,m,from); }
-  dropsOf(id){ const b=blocks[id]; if(b.drop===null) return []; if(b.chance&&this.rand()>b.chance) return []; return [[b.drop||b.item||b.key,b.dropN||1]]; }
+  dropsOf(id){ const b=blocks[id]; if(b.salvage) return b.salvage; if(b.drop===null) return []; if(b.chance&&this.rand()>b.chance) return []; return [[b.drop||b.item||b.key,b.dropN||1]]; }
   breakBlock(x,y,z,drop=true){ const id=this.id(x,y,z),b=blocks[id],m=this.meta(x,y,z); if(!id||b.fluid) return; if(this.remote){ this.hooks.op?.(['b',x,y,z,id,drop?1:0]); this.receive(x,y,z,0,0,null); return; } const te=this.te.get(pk(x,y,z)); if(te?.slots) for(const s of te.slots) if(s) this.hooks.drop(x+.5,y+.5,z+.5,s);
     if(b.key==='piston_head'){ const f=m&7,d=DIRS[f]; const bx=x-d[0],by=y-d[1],bz=z-d[2]; if(/piston$/.test(blocks[this.id(bx,by,bz)].key)) { this.set(x,y,z,0,0,null,true); this.breakBlock(bx,by,bz,drop); return; } }
     this.set(x,y,z,this.waterNear(x,y,z)&&!b.solid?0:0); if(/piston$/.test(b.key)&&(m&8)){ const d=DIRS[m&7]; if(this.id(x+d[0],y+d[1],z+d[2])===ID.piston_head) this.set(x+d[0],y+d[1],z+d[2],0); }
@@ -103,7 +103,7 @@ export class World{
     const flowInto=(X,Y,Z,lv)=>{ if(!this.loaded(X,Z)||Y<0) return false; const t=this.id(X,Y,Z),b=blocks[t]; if(t===me){ const v=this.meta(X,Y,Z); if(v!==0&&(lv===8?v!==8:v!==8&&v>lv)) this.set(X,Y,Z,me,lv); return true; } if(b.fluid){ if(kind==='water') this.schedule(X,Y,Z,1); return false; } if(t===0||(!b.solid&&t!==MICRO&&!b.rail)){ if(t) this.breakBlock(X,Y,Z); this.set(X,Y,Z,me,lv); return true; } return false; };
     if(flowInto(x,y-1,z,8)&&m!==0) return; const lv=(m===8?0:m)+step; if(lv<8) for(let d=0;d<4;d++) flowInto(x+DIRS[d][0],y,z+DIRS[d][2],lv); }
   // ---- main tick, 20 per second
-  step(px=0,pz=0,more=[]){ this.tick++; this.time=(this.time+1)%24000; if(this.remote) return; const l=this.sched.get(this.tick); if(l){ this.sched.delete(this.tick); for(const [x,y,z] of l) this.schedKeys.delete(pk(x,y,z)); for(const [x,y,z] of l){ if(!this.loaded(x,z)) continue; const id=this.id(x,y,z),m=this.meta(x,y,z),b=blocks[id]; if(b.fluid) this.fluidTick(x,y,z,id,m); else if(b.falls) this.fall(x,y,z,id,m); else this.logic?.scheduled(x,y,z,id,m); } }
+  step(px=0,pz=0,more=[]){ this.tick++; this.time++; if(this.time>=24000){ this.time=0; this.day++; } if(this.remote) return; const l=this.sched.get(this.tick); if(l){ this.sched.delete(this.tick); for(const [x,y,z] of l) this.schedKeys.delete(pk(x,y,z)); for(const [x,y,z] of l){ if(!this.loaded(x,z)) continue; const id=this.id(x,y,z),m=this.meta(x,y,z),b=blocks[id]; if(b.fluid) this.fluidTick(x,y,z,id,m); else if(b.falls) this.fall(x,y,z,id,m); else this.logic?.scheduled(x,y,z,id,m); } }
     this.logic?.tick(); if(this.tick%5===0){ this.sweep(); this.wither(); } for(const [X,Z] of [[px,pz],...more]) this.randomAround(X>>4,Z>>4); }
   randomAround(pcx,pcz){ for(let a=-4;a<=4;a++)for(let b=-4;b<=4;b++){ const c=this.chunks.get(ck(pcx+a,pcz+b)); if(!c) continue; for(let i=0;i<10;i++){ const j=Math.random()*c.B.length|0; if(c.B[j]) this.random((c.cx<<4)+(j&15),j>>8,(c.cz<<4)+(j>>4&15),c.B[j],c.M[j]); } } }
   fall(x,y,z,id,m){ let Y=y; while(Y>0){ const t=this.id(x,Y-1,z); if(t===0||blocks[t].fluid||blocks[t].replace) Y--; else break; } if(Y===y) return; this.set(x,y,z,0); this.set(x,Y,z,id,m); this.hooks.sound('place',x,Y,z); }
@@ -115,6 +115,7 @@ export class World{
     else if((id===ID.sugar_cane||id===ID.cactus)&&this.id(x,y+1,z)===0&&this.id(x,y-2,z)!==id&&Math.random()<.4) this.set(x,y+1,z,id); 
     else if(id===ID.ice&&(this.light(x,y,z)&15)>11) this.set(x,y,z,ID.water); }
   growTree(x,y,z,w){ this.set(x,y,z,0); for(const [dx,dy,dz,id,ar] of makeTree(w,Math.random()*1e6|0)){  const X=x+dx,Y=y+dy,Z=z+dz,c=this.id(X,Y,Z); if(c===0||blocks[c].replace) this.set(X,Y,Z,id,0,ar,true); else if(c===MICRO&&ar){ const o=this.micro(X,Y,Z).slice(); for(let i=0;i<512;i++) if(!o[i]) o[i]=ar[i]; this.setMicro(X,Y,Z,o); } } }
+  morning(){ if(this.time>1000) this.day++; this.time=200; } // after a night's sleep
   daylight(){ const t=this.time/24000*Math.PI*2; return Math.max(0,Math.min(1,Math.sin(t)*2.2+.35)); } // time 0 = sunrise, 6000 = noon
   // ---- queries
   boxes(x,y,z,id=this.id(x,y,z)){ const b=blocks[id]; if(b.render==='cube'||b.render==='state') return [[0,0,0,16,b.tall?b.tall*16:16,16]]; if(b.render==='cross'||b.render==='crop') return [[3,0,3,13,b.render==='crop'?6:12,13]]; if(!b.model) return []; return b.model(this.meta(x,y,z),(a,c,d)=>this.id(x+a,y+c,z+d)); }

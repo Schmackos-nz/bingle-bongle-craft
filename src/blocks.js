@@ -91,6 +91,7 @@ M('asphalt','noise:#2b2b2e:18',{hard:2,...pick,tab:'industry',fast:1.25});
 M('reinforced_plate','panel:#5d6670',{hard:12,tool:'pick',lvl:3,blast:200,tab:'industry'});
 // ---- added later: always append, saved worlds store these ids
 ore('copper','#d9713c',2); ore('sulphur','#e8dc3a',1,'sulphur',3); M('copper_block','panel:#c9693a',{name:'Block of Copper',hard:4,tool:'pick',lvl:2});
+M('hull','plastic:#e6eaee',{name:'Aircraft Hull',hard:2.5,tool:'pick',lvl:1,tab:'industry'});
 if(nextMat>255) throw Error('too many materials '+nextMat);
 
 // ======== model blocks ========
@@ -220,6 +221,12 @@ F('book_rack','Book Rack',[[0,0,4,1,16,16,pl('brown')],[15,0,4,16,16,16,pl('brow
 F('garden_gnome','Garden Gnome',[[5,0,5,7,2,10,T.blk],[9,0,5,11,2,10,T.blk],[5,2,5,11,8,11,pl('blue')],[5,8,5,11,12,11,'flat:#e8b796'],[5,6,4,11,10,5,'wool:#eceff1'],[4,12,4,12,14,12,pl('red')],[6,14,6,10,17,10,pl('red')],[7,17,7,9,20,9,pl('red')],[7,9.5,4,9,11,5,'flat:#d98a6a']]);
 F('goat_statue','Lucky Goat Statue',[[3,0,2,13,3,14,'panel:#ece6df'],...[[4,3,4],[10,3,4],[4,3,11],[10,3,11]].map(([x,y,z])=>[x,y,z,x+2,y+4,z+2,'noise:#f9e14a:12']),[4,7,4,12,12,13,'noise:#f9e14a:12'],[5,11,1,11,16,6,'noise:#f9e14a:12'],[5,16,4,6.5,20,5.5,T.dark],[9.5,16,4,11,20,5.5,T.dark]]);
 F('rug','Rug',[[0,0,0,16,1,16,'chisel:#a12722']],{solid:false});
+// ======== salvage from a plane crash ========
+const BAG=['#7a3b2e','#35399d','#546d1b','#c8a03a'];
+X('suitcase',{hard:.5,tab:'deco',te:9,facing:4,model:m=>{ const t='wool:'+BAG[(m>>2)&3]; return rot([[1,0,4,15,10,12,t],[.8,4,3.8,15.2,5,12.2,T.dark],[6,10,7,7,12,9,T.dark],[9,10,7,10,12,9,T.dark],[6,12,7,10,13,9,T.dark],[3,6,3.6,5,8,4,T.iron],[11,6,3.6,13,8,4,T.iron]],m&3); }});
+X('plane_seat',{name:'Aeroplane Seat',hard:.6,tab:'furniture',facing:4,sit:.45,model:m=>rot([[3,0,3,5,6,13,T.steel],[11,0,3,13,6,13,T.steel],[1,6,1,15,9,13,'wool:#35399d'],[1,9,12,15,22,15,'wool:#35399d'],[3,18,11.4,13,22,12,'wool:#eceff1'],[0,9,2,2,11,13,T.dark],[14,9,2,16,11,13,T.dark]],m&3)});
+X('jet_engine',{name:'Jet Engine',hard:3,tool:'pick',tab:'industry',facing:4,salvage:[['iron_ingot',6],['copper_ingot',4],['cable',4],['fuel_canister',1]],model:m=>rot([[1,1,-6,15,15,20,'panel:#c9ced3'],[3,0,-5,13,16,19,'panel:#c9ced3'],[2,2,-6.4,14,14,-6,T.blk],[7,3,-7,9,13,-6.4,T.steel],[3,7,-7,13,9,-6.4,T.steel],[4,4,20,12,12,25,T.dark],[1,15,2,15,16.4,6,'panel:#a12722']],m&3)});
+X('flight_recorder',{name:'Flight Recorder',hard:1.5,tab:'deco',facing:4,recorder:1,model:m=>rot([[2,0,3,14,8,13,'panel:#f0761a'],[4,2,2.6,12,6,3,T.scr],[5,8,6,11,9,10,T.dark],[3,3,13,6,6,14,T.iron]],m&3)});
 
 export const ID={}; for(const k in byKey) ID[k]=byKey[k].id;
 for(const k in byKey){ const b=byKey[k]; if(b.tex2){const t=tile(b.tex2); b.tiles2=[t,t,t,t,t,t];} }

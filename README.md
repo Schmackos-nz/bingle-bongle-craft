@@ -8,6 +8,8 @@ A voxel survival and building game that runs in the browser. Play it at https://
 - **Doom Goats.** They chant. Run.
 
 - **Guns.** Rare in chests, or made at a table or on the 3D printer. Ammo is charcoal, sulphur and copper.
+- **Smoothing.** An option in the pause menu draws everything rounded instead of blocky. Building still works in blocks.
+- **Plane crashes.** Rarely, and never twice within 30 game days, a plane full of bonglers comes down nearby. Bags, seats, engines and hull can be salvaged.
 - **Friends.** Pause and choose Invite friends for a link. Up to 7 people join from their browsers.
 
 Press H in the game for the handbook and controls.
@@ -21,4 +23,4 @@ npm test         # signals, machines, world and survival progression, no browser
 npm run smoke    # drives the built page in headless Chrome, muted; screenshots go to shots/
 ```
 
-`src/blocks.js` holds every block. Ids 1 to 254 are materials that take any shape; 256 and up are models. `src/logic.js` holds dust signals and electricity. `src/net.js` is multiplayer: the host's browser runs the world and friends connect to it over WebRTC (PeerJS's free service introduces them). Pages serves `index.html` from `main`, so rebuild before pushing.
+`src/blocks.js` holds every block. Ids 1 to 254 are materials that take any shape; 256 and up are models. `src/logic.js` holds dust signals and electricity. `src/smooth.js` builds the rounded look and `src/crash.js` the wreck. `src/net.js` is multiplayer: the host's browser runs the world and friends connect to it over WebRTC (PeerJS's free service introduces them). Pages serves `index.html` from `main`, so rebuild before pushing.

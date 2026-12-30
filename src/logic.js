@@ -11,7 +11,7 @@ export class Logic{
   constructor(w){ this.w=w; w.logic=this; this.nets=[]; this.anyDust=0; }
   te(x,y,z){ const k=pk(x,y,z); let t=this.w.te.get(k); const id=this.w.id(x,y,z),b=blocks[id]; if(!t&&(b.te||b.machine||b.battery)){ t=newTE(id); this.w.te.set(k,t); }
     if(w_remote(this)&&t?.loot) delete t.loot;
-    if(t?.loot){ const l=LOOT[t.loot]; t.slots=Array(27).fill(null); for(const [k2,n,p] of l) if(this.w.rand()<p) t.slots[this.w.rand()*27|0]={k:k2,n:1+(this.w.rand()*n|0)}; delete t.loot; } if(t&&b.te&&!t.slots) t.slots=Array(b.te).fill(null); return t; }
+    if(t?.loot){ const l=LOOT[t.loot]; t.slots=Array(b.te||27).fill(null); for(const [k2,n,p] of l) if(this.w.rand()<p) t.slots[this.w.rand()*t.slots.length|0]={k:k2,n:1+(this.w.rand()*n|0)}; delete t.loot; } if(t&&b.te&&!t.slots) t.slots=Array(b.te).fill(null); return t; }
   // weak power a cell gives its neighbour in direction d
   emit(x,y,z,d){ const w=this.w,id=w.id(x,y,z); if(id<256&&id!==DBLOCK) return 0; const m=w.meta(x,y,z);
     switch(id){ case DBLOCK: return 15; case TORCH: return (m&8)&&d!==(m&7)?15:0; case LEVER: case ID.stone_button: case ID.wood_button: case ID.tripwire_hook: return m&8?15:0;

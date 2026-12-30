@@ -3,7 +3,7 @@ import * as THREE from 'three';
 const v3=(a,b,c)=>({value:new THREE.Vector3(a,b,c)}), f=v=>({value:v}), m4=()=>({value:new THREE.Matrix4()});
 export const U={uTex:f(null),uNrm:f(null),uTab:f(null),uNoise:f(null),uDay:f(1),uSky:{value:new THREE.Color(1,1,1)},uFog:{value:new THREE.Color()},uNear:f(60),uFar:f(120),uTime:f(0),uNight:f(0),
   uZen:v3(.1,.28,.8),uHor:v3(.6,.8,1),uSunD:v3(0,1,0),uSunL:v3(0,1,0),uSunC:v3(3,2.8,2.4),uAmb:v3(.5,.6,.8),uDusk:f(0),uDark:f(0),uFlat:f(0),uCam:v3(0,0,0),uInvV:{value:new THREE.Matrix3()},uHand:f(0),uHandSh:f(1),uRaw:f(0),
-  uSh0:f(null),uSh1:f(null),uSM0:m4(),uSM1:m4(),uShOn:f(0),tCol:f(null),tDep:f(null),uRVP:m4(),uNF:{value:new THREE.Vector2(.06,600)},uRes:{value:new THREE.Vector2(1,1)},uPom:f(0),uSSR:f(0),uUnder:f(0)};
+  uSh0:f(null),uSh1:f(null),uSM0:m4(),uSM1:m4(),uShOn:f(0),tCol:f(null),tDep:f(null),uRVP:m4(),uNF:{value:new THREE.Vector2(.06,600)},uRes:{value:new THREE.Vector2(1,1)},uPom:f(0),uSSR:f(0),uUnder:f(0),uRound:f(0)};
 export const common=`precision highp float; precision highp sampler2DArray; precision highp sampler2DShadow;
 uniform sampler2D uNoise,tCol,tDep,uTab; uniform sampler2DShadow uSh0,uSh1; uniform mat4 uSM0,uSM1,uRVP; uniform mat3 uInvV; uniform vec2 uNF,uRes;
 uniform vec3 uZen,uHor,uSunD,uSunL,uSunC,uAmb,uFog,uCam; uniform float uTime,uNight,uNear,uFar,uDusk,uDark,uFlat,uHand,uHandSh,uRaw,uShOn,uPom,uSSR,uUnder;
@@ -18,19 +18,24 @@ float ggx(vec3 N,vec3 V,vec3 L,float r){ vec3 H=normalize(V+L); float a=max(r*r,
 vec3 aces(vec3 x){ return clamp(x*(2.51*x+.03)/(x*(2.43*x+.59)+.14),0.,1.); }
 vec3 waveN(vec2 p){ vec2 g=vec2(0.); g+=texture(uNoise,p*.021+uTime*vec2(.006,.004)).xy-.5; g+=(texture(uNoise,p*.06+uTime*vec2(-.011,.013)).xy-.5)*.8; g+=(texture(uNoise,p*.19+uTime*vec2(.03,-.021)).xy-.5)*.45; return normalize(vec3(g.x*.5,1.,g.y*.5)); }
 `;
-export const worldVS=`attribute vec3 uvl; attribute vec4 lit; varying vec3 vU,vL,vV; varying float vF; uniform float uTime; uniform vec3 uCam;
-void main(){ vU=uvl; vL=lit.xyz; vF=lit.w; vec3 q=position; vec4 w=modelMatrix*vec4(q,1.); if(lit.w>.9){ q.y+=sin(uTime*1.6+w.x*.8+w.z*.6)*.03-.03; } else if(lit.w>.4){ q.x+=sin(uTime*1.7+w.x+w.z*.7)*.05; q.z+=cos(uTime*1.3+w.x*.6)*.025; } else if(lit.w>.3){ float d=distance(w.xyz,uCam),k=1.-smoothstep(24.,42.,d); q.x+=(sin(uTime*2.1+w.x*1.3+w.z)*.05+sin(uTime*.7+w.x*.2)*.05)*k; q.y-=TUFT*(1.-k); }
+export const worldVS=`attribute vec3 uvl; attribute vec4 lit,nrm; varying vec3 vU,vL,vV,vP,vN,vM; varying float vF; uniform float uTime; uniform vec3 uCam;
+void main(){ vU=uvl; vP=position; vM=nrm.xyz; vN=mat3(modelMatrix)*nrm.xyz; vL=lit.xyz; vF=lit.w; vec3 q=position; vec4 w=modelMatrix*vec4(q,1.); if(lit.w>.9){ q.y+=sin(uTime*1.6+w.x*.8+w.z*.6)*.03-.03; } else if(lit.w>.4){ q.x+=sin(uTime*1.7+w.x+w.z*.7)*.05; q.z+=cos(uTime*1.3+w.x*.6)*.025; } else if(lit.w>.3){ float d=distance(w.xyz,uCam),k=1.-smoothstep(24.,42.,d); q.x+=(sin(uTime*2.1+w.x*1.3+w.z)*.05+sin(uTime*.7+w.x*.2)*.05)*k; q.y-=TUFT*(1.-k); }
   vec4 p=modelViewMatrix*vec4(q,1.); vV=p.xyz; gl_Position=projectionMatrix*p; }`;
-export const worldFS=`${common} uniform sampler2DArray uTex,uNrm; uniform float uLoc,uGlow; varying vec3 vU,vL,vV; varying float vF;
-void main(){ float lay=floor(vU.z+.5); vec4 tb=texelFetch(uTab,ivec2(int(lay),0),0); vec3 rel=uInvV*vV; float D=length(vV); vec3 V=-rel/D, dx=dFdx(rel),dy=dFdy(rel); vec2 ux=dFdx(vU.xy),uy=dFdy(vU.xy); vec3 N=normalize(cross(dx,dy)); vec3 an=abs(N); if(uHand<.5){ if(an.x>.985) N=vec3(sign(N.x),0.,0.); else if(an.y>.985) N=vec3(0.,sign(N.y),0.); else if(an.z>.985) N=vec3(0.,0.,sign(N.z)); }
+export const worldFS=`${common} uniform sampler2DArray uTex,uNrm; uniform float uLoc,uGlow; varying vec3 vU,vL,vV,vP,vN,vM; varying float vF;
+// smoothed ground has no flat faces to lay a texture on: project it from three sides and blend
+void three(float lay,vec3 w,vec3 a,vec3 b,out vec4 t,out vec4 n,out vec3 g){ t=vec4(0.);n=vec4(0.);g=vec3(0.); vec3 s=sign(vM);
+  if(w.x>0.){ vec3 k=vec3(-s.x,1.,1.); vec3 q=vec3(vP.z*k.x,vP.y,lay); vec2 e=vec2(a.z*k.x,a.y),f=vec2(b.z*k.x,b.y); t+=w.x*textureGrad(uTex,q,e,f); vec4 m=textureGrad(uNrm,q,e,f); n+=w.x*m; g+=w.x*vec3(0.,m.y*2.-1.,(m.x*2.-1.)*k.x); }
+  if(w.y>0.){ vec3 q=vec3(vP.x,-s.y*vP.z,lay); vec2 e=vec2(a.x,-s.y*a.z),f=vec2(b.x,-s.y*b.z); t+=w.y*textureGrad(uTex,q,e,f); vec4 m=textureGrad(uNrm,q,e,f); n+=w.y*m; g+=w.y*vec3(m.x*2.-1.,0.,(m.y*2.-1.)*-s.y); }
+  if(w.z>0.){ vec3 q=vec3(vP.x*s.z,vP.y,lay); vec2 e=vec2(a.x*s.z,a.y),f=vec2(b.x*s.z,b.y); t+=w.z*textureGrad(uTex,q,e,f); vec4 m=textureGrad(uNrm,q,e,f); n+=w.z*m; g+=w.z*vec3((m.x*2.-1.)*s.z,m.y*2.-1.,0.); } }
+void main(){ bool skin=vU.z<-.5; float lay=skin?floor(-vU.z-.5):floor(vU.z+.5); vec4 tb=texelFetch(uTab,ivec2(int(lay),0),0); vec3 rel=uInvV*vV; float D=length(vV); vec3 V=-rel/D, dx=dFdx(rel),dy=dFdy(rel); vec2 ux=dFdx(vU.xy),uy=dFdy(vU.xy); vec3 N=normalize(cross(dx,dy)); vec3 an=abs(N); if(uHand<.5){ if(an.x>.985) N=vec3(sign(N.x),0.,0.); else if(an.y>.985) N=vec3(0.,sign(N.y),0.); else if(an.z>.985) N=vec3(0.,0.,sign(N.z)); } vec3 flat3=N; if(dot(vN,vN)>.1){ N=normalize(vN); an=abs(N); if(dot(N,V)<0.) N=normalize(N-V*dot(N,V)*1.02); }
   float dt=ux.x*uy.y-ux.y*uy.x, sg=dt<0.?-1.:1.; vec3 T=normalize((dx*uy.y-dy*ux.y)*sg+1e-9), B=normalize((dy*ux.x-dx*uy.x)*sg+1e-9); bool plant=tb.b>.5; vec2 uv=vU.xy; float relief=0.;
-  if(uPom>0.&&D<uPom&&!plant&&vF<.9){ relief=1.-smoothstep(uPom*.55,uPom,D); vec3 E=vec3(dot(V,T),dot(V,B),max(dot(V,N),.12)); int n=int(mix(20.,8.,E.z)); vec2 st=-E.xy/E.z*.042*relief/float(n); float h=1.,hs=1./float(n),pd=0.; float t=textureGrad(uNrm,vec3(uv,lay),ux,uy).a; for(int i=0;i<20;i++){ if(i>=n||t>=h) break; pd=h-t; uv+=st; h-=hs; t=textureGrad(uNrm,vec3(uv,lay),ux,uy).a; } float od=t-h; if(od>0.) uv-=st*od/max(od+pd,1e-4); }
-  vec4 t=textureGrad(uTex,vec3(uv,lay),ux,uy);
+  if(uPom>0.&&D<uPom&&!plant&&vF<.9&&!skin){ relief=1.-smoothstep(uPom*.55,uPom,D); vec3 E=vec3(dot(V,T),dot(V,B),max(dot(V,N),.12)); int n=int(mix(20.,8.,E.z)); vec2 st=-E.xy/E.z*.042*relief/float(n); float h=1.,hs=1./float(n),pd=0.; float t=textureGrad(uNrm,vec3(uv,lay),ux,uy).a; for(int i=0;i<20;i++){ if(i>=n||t>=h) break; pd=h-t; uv+=st; h-=hs; t=textureGrad(uNrm,vec3(uv,lay),ux,uy).a; } float od=t-h; if(od>0.) uv-=st*od/max(od+pd,1e-4); }
+  vec4 t,nm; vec3 gn=vec3(0.); vec3 pa=dFdx(vP),pb=dFdy(vP); if(skin){ vec3 w=abs(vM); w=w*w; w=w*w; w/=w.x+w.y+w.z; w=max(w-.06,0.); w/=w.x+w.y+w.z; three(lay,w,pa,pb,t,nm,gn); if(vU.y>.004){ vec4 t2,n2; vec3 g2; float l2=floor(vU.x+.5); three(l2,w,pa,pb,t2,n2,g2); float k=smoothstep(.34,.66,vU.y+(n2.a-nm.a)*.35+(texture(uNoise,(vP.xz+vP.y)*.13).b-.5)*.3); t=mix(t,t2,k); nm=mix(nm,n2,k); gn=mix(gn,g2,k); tb=mix(tb,texelFetch(uTab,ivec2(int(l2),0),0),k); } if(t.a<.5){ t.rgb=t.rgb/max(t.a,.12)*.42; t.a=.52; } } else { t=textureGrad(uTex,vec3(uv,lay),ux,uy); nm=textureGrad(uNrm,vec3(uv,lay),ux,uy); }
 #ifndef TR
   if(t.a<.5) discard;
 #endif
-  float em=tb.g>0.?clamp((t.a-.55)/.45,0.,1.)*tb.g:0.; vec3 alb=pow(t.rgb,vec3(2.2)); if(plant){ alb*=vec3(.9,.8,.85)*mix(.45,1.,smoothstep(-.05,.6,uv.y)); } vec4 nm=textureGrad(uNrm,vec3(uv,lay),ux,uy); vec2 nx=(nm.xy*2.-1.)*(1.-.75*smoothstep(12.,60.,D)); vec3 Nd=normalize(T*nx.x+B*nx.y+N*sqrt(max(.05,1.-dot(nx,nx)))); float sm=nm.b, metal=tb.r;
-  float fs=an.y>.7?(N.y>0.?1.:.52):an.x>.7?.68:.8, ao=plant?1.:clamp(vL.z/fs,0.,1.); ao*=ao; if(plant){ Nd=normalize(vec3(0.,1.,0.)+N*.25); N=vec3(0.,1.,0.); }
+  float em=tb.g>0.?clamp((t.a-.55)/.45,0.,1.)*tb.g:0.; vec3 alb=pow(t.rgb,vec3(2.2)); if(plant){ alb*=vec3(.9,.8,.85)*mix(.45,1.,smoothstep(-.05,.6,uv.y)); } vec2 nx=(nm.xy*2.-1.)*(1.-.75*smoothstep(12.,60.,D)); vec3 Nd=normalize(T*nx.x+B*nx.y+N*sqrt(max(.05,1.-dot(nx,nx)))); if(skin) Nd=uLoc<0.?normalize(N+gn*(1.-.75*smoothstep(12.,60.,D))):N; float sm=nm.b, metal=tb.r;
+  float fs=an.y>.7?(N.y>0.?1.:.52):an.x>.7?.68:.8, ao=plant?1.:skin?vL.z:clamp(vL.z/fs,0.,1.); ao*=ao; if(plant){ Nd=normalize(vec3(0.,1.,0.)+N*.25); N=vec3(0.,1.,0.); }
   if(uRaw>.5){ vec3 K=normalize(vec3(-.5,.85,-.6)); float l=.42+.95*max(dot(Nd,K),0.); vec3 H=normalize(V+K); vec3 c=alb*l*(1.+em*2.)+pow(max(dot(Nd,H),0.),mix(8.,90.,sm))*sm*sm*.7*mix(vec3(1.),alb,metal); float a=t.a;
 #ifdef TR
     if(a<.01) discard; a=max(a,.35);
@@ -39,7 +44,7 @@ void main(){ float lay=floor(vU.z+.5); vec4 tb=texelFetch(uTab,ivec2(int(lay),0)
 #endif
     gl_FragColor=vec4(pow(clamp(c,0.,1.),vec3(1./2.2)),a); return; }
   float s=uLoc<0.?vL.x*vL.x:uLoc*uLoc, b=uLoc<0.?vL.y*vL.y*(.35+.65*vL.y):0.; float open=uLoc<0.?smoothstep(.72,.95,vL.x):0.;
-  float dl=dot(Nd,uSunL), nl=plant?.42+.4*max(uSunL.y,0.):max(dl,0.)*step(0.,dot(N,uSunL)+.02); float sh=0.; if(nl>0.&&uSunC.x+uSunC.z>.001) sh=shadow(rel,N,D,open)*(uLoc<0.?smoothstep(.0,.3,vL.x):1.);
+  float dl=dot(Nd,uSunL), nl=plant?.42+.4*max(uSunL.y,0.):max(dl,0.)*(skin?1.:step(0.,dot(N,uSunL)+.02)); float sh=0.; if(nl>0.&&uSunC.x+uSunC.z>.001) sh=shadow(rel,N,D,open)*(uLoc<0.?smoothstep(.0,.3,vL.x):1.);
   vec3 amb=uAmb*(.72+.28*Nd.y)+uHor*max(-Nd.y,0.)*.05; amb+=uSunC*max(uSunL.y,0.)*vec3(.09,.085,.05)*(.6-.4*Nd.y); if(uLoc>=0.) amb=vec3(.95,.93,.88);
   vec3 I=amb*s*ao+vec3(1.9,1.08,.5)*b*(.55+.45*ao)+vec3(.0035,.004,.006)*ao+uNight*.3; vec3 sun=uSunC*nl*sh; if(uUnder>.5&&uHand<.5){ vec2 q=uCam.xz+rel.xz+uSunL.xz*(uCam.y+rel.y)*-1.; float ca=min(texture(uNoise,q*.11+uTime*vec2(.02,.013)).b,texture(uNoise,q*.13-uTime*vec2(.017,.021)+.4).b); sun*=.75+pow(max(ca-.3,0.)*3.6,3.)*2.6; } vec3 c=alb*(I+sun)*(1.-metal*.75);
   c+=alb*em*(vec3(3.2)+alb*2.)+alb*uGlow*2.;
@@ -59,17 +64,17 @@ void main(){ float lay=floor(vU.z+.5); vec4 tb=texelFetch(uTab,ivec2(int(lay),0)
   if(uHand<.5){ float f=smoothstep(uNear,uFar,D); if(f>0.) c=mix(c,sky(-V),f); a=mix(a,1.,f); }
   gl_FragColor=vec4(max(c,0.),a); }`;
 export const shadowVS=`attribute vec3 uvl; attribute vec4 lit; varying vec3 vU; uniform float uTime; void main(){ vU=uvl; vec3 q=position; if(lit.w>.3&&lit.w<.4) q.y-=TUFT; vec4 w=modelMatrix*vec4(q,1.); if(lit.w>.4&&lit.w<.9) q.x+=sin(uTime*1.7+w.x+w.z*.7)*.05; gl_Position=projectionMatrix*modelViewMatrix*vec4(q,1.); }`;
-export const shadowFS=`precision highp float; precision highp sampler2DArray; uniform sampler2DArray uTex; varying vec3 vU; void main(){ if(texture(uTex,vec3(vU.xy,floor(vU.z+.5))).a<.5) discard; gl_FragColor=vec4(1.); }`;
+export const shadowFS=`precision highp float; precision highp sampler2DArray; uniform sampler2DArray uTex; varying vec3 vU; void main(){ if(vU.z>-.5&&texture(uTex,vec3(vU.xy,floor(vU.z+.5))).a<.5) discard; gl_FragColor=vec4(1.); }`;
 // ---- three's plain materials (creatures, items, sparks, signs): join the same light, and creatures get voxel edges, fur grain, sun and shine
 const Ch=THREE.ShaderChunk;
 Ch.project_vertex+=`
 #ifdef LIT
- vV=mvPosition.xyz; vO=position*16.;
+ vV=mvPosition.xyz; vO=position*16.; vN=mat3(modelMatrix)*nrm;
 #endif
 `;
 Ch.opaque_fragment=`#ifdef LIT
- { vec3 rel=uInvV*vV; float D=length(vV); vec3 V=-rel/D,N=normalize(cross(dFdx(rel),dFdy(rel))),on=abs(normalize(cross(dFdx(vO),dFdy(vO)))); vec3 vc=max(vColor.rgb,0.); float glow=step(1.5,max(vc.r,max(vc.g,vc.b))); if(glow>.5) vc-=2.; vec3 al=pow(vc,vec3(2.2)); float L=max(diffuse.r,max(diffuse.g,diffuse.b)); al*=diffuse/max(L,.001);
-   vec3 fr=fract(vO+.001),ed=min(fr,1.-fr); ed=mix(ed,vec3(.5),smoothstep(.5,.9,on)); float near=1.-smoothstep(5.,22.,D),e=min(ed.x,min(ed.y,ed.z)); vec2 gp=on.x>.6?vO.zy:on.y>.6?vO.xz:vO.xy; float gr=texture(uNoise,gp*.11).a*.5+texture(uNoise,gp*.031).b*.5; al*=mix(1.,(.86+.14*smoothstep(0.,.12,e))*(.72+.56*gr),near);
+ { vec3 rel=uInvV*vV; float D=length(vV); vec3 V=-rel/D,N=normalize(cross(dFdx(rel),dFdy(rel))),on=abs(normalize(cross(dFdx(vO),dFdy(vO)))); bool rnd3=dot(vN,vN)>.1; if(rnd3){ N=normalize(vN); if(dot(N,V)<0.) N=normalize(N-V*dot(N,V)*1.02); } vec3 vc=max(vColor.rgb,0.); float glow=step(1.5,max(vc.r,max(vc.g,vc.b))); if(glow>.5) vc-=2.; vec3 al=pow(vc,vec3(2.2)); float L=max(diffuse.r,max(diffuse.g,diffuse.b)); al*=diffuse/max(L,.001);
+   vec3 fr=fract(vO+.001),ed=min(fr,1.-fr); ed=mix(ed,vec3(.5),smoothstep(.5,.9,on)); float near=1.-smoothstep(5.,22.,D),e=rnd3?1.:min(ed.x,min(ed.y,ed.z)); vec2 gp=on.x>.6?vO.zy:on.y>.6?vO.xz:vO.xy; float gr=texture(uNoise,gp*.11).a*.5+texture(uNoise,gp*.031).b*.5; al*=mix(1.,(.86+.14*smoothstep(0.,.12,e))*(.72+.56*gr),near);
    float nl=max(dot(N,uSunL),0.),sh=nl>0.?shadow(rel,N,D,L)*smoothstep(.05,.35,L):0.; vec3 am=mix(vec3(.95,.8,.6),uAmb*1.5+.12,clamp(1.-uDark,0.,1.))*(.72+.28*N.y); vec3 c=al*(am*pow(L,1.3)+uSunC*nl*sh+uNight*.2); vec3 R=reflect(-V,N); float f=SHINE*(.05+.95*pow(1.-max(dot(N,V),0.),5.)); c+=sky(R)*f*L*L+uSunC*sh*ggx(N,V,uSunL,1.-SHINE*.75)*SHINE*.12; if(glow>.5) c=pow(vc,vec3(2.2))*7.; if(uHand<.5) c=mix(c,sky(-V),smoothstep(uNear,uFar,D)); outgoingLight=c; }
 #else
  outgoingLight=pow(max(outgoingLight,0.),vec3(2.2));
@@ -78,5 +83,5 @@ Ch.opaque_fragment=`#ifdef LIT
  #endif
 #endif
 `+Ch.opaque_fragment;
-export const lit=(m,shine=.25)=>{ m.fog=false; m.defines={...m.defines,LIT:1,SHINE:shine.toFixed(3)}; m.customProgramCacheKey=()=>'lit'+shine; m.onBeforeCompile=s=>{ for(const k in U) s.uniforms[k]??=U[k]; s.vertexShader='varying vec3 vV,vO;\n'+s.vertexShader; s.fragmentShader='varying vec3 vV,vO;\n'+common+s.fragmentShader; }; return m; };
+export const lit=(m,shine=.25)=>{ m.fog=false; m.defines={...m.defines,LIT:1,SHINE:shine.toFixed(3)}; m.customProgramCacheKey=()=>'lit'+shine; m.onBeforeCompile=s=>{ for(const k in U) s.uniforms[k]??=U[k]; s.vertexShader='attribute vec3 nrm; varying vec3 vV,vO,vN;\n'+s.vertexShader; s.fragmentShader='varying vec3 vV,vO,vN;\n'+common+s.fragmentShader; }; return m; };
 export const GLOW=/^#(ff2a18|e08cff|ff3a1c|ff8a1c|fff3c4|ff4a3a)$/;
